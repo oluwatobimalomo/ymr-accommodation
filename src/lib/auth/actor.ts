@@ -8,7 +8,7 @@ const KNOWN = new Set<string>(ALL_PERMISSIONS);
 
 export async function loadActor(userId: string): Promise<Actor | null> {
   const db = getDb();
-  const rows = await db
+  const [rows, assignments] = await Promise.all([db
     .select({
       id: users.id,
       email: users.email,
@@ -23,7 +23,9 @@ export async function loadActor(userId: string): Promise<Actor | null> {
     .leftJoin(userRoles, eq(userRoles.userId, users.id))
     .leftJoin(roles, eq(roles.id, userRoles.roleId))
     .leftJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
-    .where(eq(users.id, userId));
+    .where(eq(users.id, userId)),
+    db.select({ lodgeId: userLodgeAssignments.lodgeId }).from(userLodgeAssignments).where(eq(userLodgeAssignments.userId, userId)),
+  ]);
   const user = rows[0];
   if (!user || user.status !== "ACTIVE") return null;
 
@@ -45,8 +47,6 @@ export async function loadActor(userId: string): Promise<Actor | null> {
       permissions: r.permissions,
     })),
   );
-
-  const assignments = await db.select({ lodgeId: userLodgeAssignments.lodgeId }).from(userLodgeAssignments).where(eq(userLodgeAssignments.userId, user.id));
 
   return {
     userId: user.id,

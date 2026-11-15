@@ -96,7 +96,7 @@ export function SiteFooter() {
               <Image src="/ymr-mark.png" alt="" width={34} height={44} />
               <span><strong>YMR Global</strong></span>
             </a>
-            <p>Official YMR accommodation booking platform.</p>
+            <p>Official accommodation booking platform.</p>
             <p className="footer-trademark">© {new Date().getFullYear()} YMR Global. All rights reserved.</p>
           </div>
           <nav className="footer-links" aria-label="Guest services">

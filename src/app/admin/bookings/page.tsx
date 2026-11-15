@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { AutoSubmitDate, AutoSubmitSelect } from "@/components/AutoSubmitSelect";
 import { ErrorBanner } from "@/components/AdminChrome";
+import { can } from "@/lib/authz/authorize";
 import { requireActor } from "@/lib/auth/require";
 import { getBookingsDashboard } from "@/lib/booking/admin-queries";
+import { getBookingOperationTimestamps } from "@/lib/booking/operation-audit";
 import { formatNaira } from "@/lib/format-currency";
 import { listLodges } from "@/lib/inventory/lodges";
 
@@ -28,6 +30,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   const [data, lodges] = await Promise.all([getBookingsDashboard(actor, params), listLodges(actor)]);
   const canSeeFinancials = actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read");
   const { rows, totals, transactionCount, page, limit } = data;
+  const operationTimestamps = await getBookingOperationTimestamps(rows.map((booking) => booking.id));
   const query = new URLSearchParams();
   for (const key of ["status", "lodgeId", "from", "to"]) if (params[key]) query.set(key, params[key]!);
   const previousQuery = new URLSearchParams(query);
@@ -36,6 +39,9 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   nextQuery.set("page", String(page + 1));
   const previousHref = `/admin/bookings?${previousQuery.toString()}`;
   const nextHref = `/admin/bookings?${nextQuery.toString()}`;
+  const returnQuery = new URLSearchParams(query);
+  if (params.page) returnQuery.set("page", params.page);
+  const returnTo = `/admin/bookings${returnQuery.size ? `?${returnQuery.toString()}` : ""}`;
 
   return (
       <div className="stack">
@@ -49,7 +55,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
       </section>}
       <form method="get" className="directory-tools booking-filters" aria-label="Filter bookings">
         <div className="admin-filter-heading"><div><span className="eyebrow">Refine results</span><strong>Booking filters</strong></div><span>Results update when a filter changes</span></div>
-        {canSeeFinancials && <label className="directory-sort"><span>Payment status</span><AutoSubmitSelect name="status" defaultValue={params.status ?? ""} options={[{ value: "", label: "All statuses" }, { value: "PAID", label: "Successful · Paid" }, { value: "PENDING", label: "Pending" }, { value: "FAILED", label: "Failed" }, { value: "CANCELLED", label: "Cancelled · Abandoned" }, { value: "REFUNDED", label: "Refunded" }]} /></label>}
+        {canSeeFinancials && <label className="directory-sort"><span>Payment status</span><AutoSubmitSelect name="status" defaultValue={params.status ?? ""} options={[{ value: "", label: "All statuses" }, { value: "PAID", label: "Successful · Paid" }, { value: "COMPLIMENTARY", label: "Complimentary" }, { value: "PENDING", label: "Pending" }, { value: "FAILED", label: "Failed" }, { value: "CANCELLED", label: "Cancelled · Abandoned" }, { value: "REFUNDED", label: "Refunded" }]} /></label>}
         <label className="directory-sort"><span>Lodge</span><AutoSubmitSelect name="lodgeId" defaultValue={params.lodgeId ?? ""} options={[{ value: "", label: "All lodges" }, ...lodges.map((lodge) => ({ value: lodge.id, label: lodge.name }))]} /></label>
         <label className="support-date-filter"><span>From</span><AutoSubmitDate name="from" defaultValue={params.from} /></label>
         <label className="support-date-filter"><span>To</span><AutoSubmitDate name="to" defaultValue={params.to} /></label>
@@ -63,15 +69,22 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
         <div className="card data-table-card">
           <div className="data-table-heading"><h2>Booking activity</h2><span>{totals.count} matching bookings · page {page}</span></div>
           <div className="data-table-wrap"><table className="data-table">
-            <thead><tr><th>Ticket ID</th><th>Booker</th><th>Lodge / Apartment</th>{canSeeFinancials && <><th>Amount</th><th>Payment</th></>}<th>Accommodation</th><th>Booked</th></tr></thead>
+            <thead><tr><th>Ticket ID</th><th>Booker</th><th>Lodge / Apartment</th>{canSeeFinancials && <><th>Amount</th><th>Payment</th></>}<th>Accommodation</th><th>Booked</th><th>Status</th><th>Check-In Date</th></tr></thead>
             <tbody>{rows.map((booking) => <tr key={booking.id}>
               <td data-label="Ticket ID"><Link href={`/admin/bookings/${booking.id}`} className="booking-ref">{booking.reference}</Link></td>
               <td data-label="Booker">{booking.bookerName}</td>
               <td data-label="Lodge / Apartment">{booking.lodgeName}<small>{booking.categoryName}</small></td>
               {canSeeFinancials && <><td className="table-cell-nowrap" data-label="Amount">{formatNaira(booking.amountMinor)}</td>
-              <td data-label="Payment"><span className={`status-pill status-${booking.paymentStatus.toLowerCase()}`}>{PAYMENT_LABEL[booking.paymentStatus]}</span></td></>}
+              <td data-label="Payment"><span className={`status-pill status-${booking.paymentStatus.toLowerCase()}`}>{booking.isComplimentary ? "Complimentary" : PAYMENT_LABEL[booking.paymentStatus]}</span></td></>}
               <td className="table-cell-nowrap" data-label="Accommodation">{booking.accommodationStatus.replace(/_/g, " ")}</td>
               <td className="table-cell-nowrap" data-label="Booked">{booking.createdAt.toLocaleDateString()}</td>
+              <td data-label="Status">{booking.accommodationStatus === "CHECKED_IN" ? (
+                can(actor, "checkout.perform", { lodgeId: booking.lodgeId }) ? <form method="post" action={`/api/admin/bookings/${booking.id}?returnTo=${encodeURIComponent(returnTo)}`} className="booking-quick-operation"><input type="hidden" name="intent" value="check-out" /><button className="btn secondary" type="submit">Check-Out</button></form> : <span className="status-pill status-checked_in">Checked-In</span>
+              ) : booking.accommodationStatus === "CHECKED_OUT" ? <span className="status-pill status-checked_out">Checked-Out</span>
+                : booking.accommodationStatus === "CANCELLED" ? <span className="status-pill">Cancelled</span>
+                : booking.paymentStatus === "PAID" && booking.allocationStatus === "FULLY_ALLOCATED" && can(actor, "checkin.perform", { lodgeId: booking.lodgeId }) ? <form method="post" action={`/api/admin/bookings/${booking.id}?returnTo=${encodeURIComponent(returnTo)}`} className="booking-quick-operation"><input type="hidden" name="intent" value="check-in" /><button className="btn" type="submit">Check-In</button></form>
+                : <Link className="btn secondary" href={`/admin/bookings/${booking.id}`}>Review</Link>}</td>
+              <td className="table-cell-nowrap" data-label="Check-In Date">{operationTimestamps.get(booking.id)?.checkedInAt?.toLocaleDateString("en-NG") ?? "—"}</td>
             </tr>)}</tbody>
           </table></div>
           <nav className="table-pagination" aria-label="Booking pages"><span>Showing {(page - 1) * limit + 1}–{Math.min(page * limit, totals.count)} of {totals.count}</span><div>{page > 1 && <Link className="btn secondary" href={previousHref}>Previous</Link>}{page * limit < totals.count && <Link className="btn secondary" href={nextHref}>Next</Link>}</div></nav>

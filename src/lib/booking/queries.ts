@@ -273,6 +273,7 @@ export async function getBookingByReference(reference: string) {
         accommodationStatus: allPaid && orderBookings.every((booking) => booking.accommodationStatus === "ALLOCATED") ? "ALLOCATED" as const : first.accommodationStatus,
         allocationStatus: allPaid && orderBookings.every((booking) => booking.allocationStatus === "FULLY_ALLOCATED") ? "FULLY_ALLOCATED" as const : first.allocationStatus,
       },
+      isComplimentary: order.isComplimentary,
       occupants,
       items,
       isGift: Boolean(order.giftRecipientName),
@@ -311,6 +312,7 @@ export async function getBookingByReference(reference: string) {
   const item = { reference: booking.reference, lodgeName: stay?.lodgeName ?? "Accommodation", apartmentName: stay?.categoryName ?? "Assigned accommodation", amountMinor: booking.amountMinor, checkInDate: stay?.checkInDate ?? null, checkOutDate: stay?.checkOutDate ?? null, accommodationStatus: booking.accommodationStatus, actualCheckInAt: timestamps?.checkedInAt?.toISOString() ?? null, actualCheckOutAt: timestamps?.checkedOutAt?.toISOString() ?? null, coordinatorName: coordinatorValue(stay?.coordinatorName, stay?.lodgeName), coordinatorPhone: coordinatorValue(stay?.coordinatorPhone, stay?.lodgeName), occupants: occupants.map((occupant) => ({ name: occupant.name, gender: occupant.gender, allocation: bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId) ? `BDS ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.letter} · ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.roomName}` : "" })), sequence: 1 };
   return {
     booking,
+    isComplimentary: booking.isComplimentary,
     occupants,
     items: [item],
     isGift: occupants.some((occupant) => occupant.name.trim().toLowerCase() !== booking.bookerName.trim().toLowerCase() || (occupant.phone && occupant.phone.trim() !== booking.bookerPhone.trim()) || (occupant.email && occupant.email.trim().toLowerCase() !== booking.bookerEmail.trim().toLowerCase())),

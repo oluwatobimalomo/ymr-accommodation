@@ -1,4 +1,4 @@
-import { char, integer, pgTable, text, timestamp, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
+import { boolean, char, integer, pgTable, text, timestamp, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { accommodationCategories, accommodationUnits, bedspaces, rooms } from "./inventory";
 import { events } from "./events";
@@ -54,6 +54,7 @@ export const bookings = pgTable("bookings", {
   couponCode: text("coupon_code"),
   currency: char("currency", { length: 3 }).notNull(),
   paymentStatus: paymentStatus("payment_status").notNull().default("PENDING"),
+  isComplimentary: boolean("is_complimentary").notNull().default(false),
   accommodationStatus: accommodationStatus("accommodation_status").notNull().default("UNALLOCATED"),
   allocationStatus: allocationStatus("allocation_status").notNull().default("NOT_ALLOCATED"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

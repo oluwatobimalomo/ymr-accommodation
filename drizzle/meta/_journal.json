@@ -218,6 +218,13 @@
       "when": 1792630922493,
       "tag": "0030_paystack_style_discount_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1794216832851,
+      "tag": "0031_complimentary_bookings",
+      "breakpoints": true
     }
   ]
 }

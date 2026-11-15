@@ -33,21 +33,27 @@ export async function getOccupancyReport(actor: Actor, filters: { event?: string
     db.select({ categoryId: accommodationCategories.id,
       assigned: sql<number>`count(distinct ${bookingOccupants.id}) filter (where ${bookingOccupants.bedspaceId} is not null or ${bookingOccupants.roomId} is not null or ${bookingOccupants.unitId} is not null)`.mapWith(Number),
       checkedIn: sql<number>`count(distinct ${bookingOccupants.id}) filter (where ${bookings.accommodationStatus} = 'CHECKED_IN')`.mapWith(Number),
+      occupied: sql<number>`count(distinct ${bookingOccupants.bedspaceId}) filter (where ${bookings.accommodationStatus} = 'CHECKED_IN' and ${bookingOccupants.bedspaceId} is not null)`.mapWith(Number),
       unassigned: sql<number>`count(distinct ${bookingOccupants.id}) filter (where ${bookingOccupants.bedspaceId} is null and ${bookingOccupants.roomId} is null and ${bookingOccupants.unitId} is null and ${bookings.accommodationStatus} not in ('CANCELLED', 'CHECKED_OUT'))`.mapWith(Number),
     }).from(bookingOccupants).innerJoin(bookings, eq(bookings.id, bookingOccupants.bookingId)).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).innerJoin(events, eq(events.id, bookings.eventId))
       .where(and(eq(bookings.paymentStatus, "PAID"), ne(bookings.accommodationStatus, "CANCELLED"), ne(bookings.accommodationStatus, "CHECKED_OUT"), scope)).groupBy(accommodationCategories.id),
-    db.select({ categoryId: accommodationCategories.id, reserved: sql<number>`count(distinct ${privateUnitAllocations.unitId})`.mapWith(Number) })
+    db.select({ categoryId: accommodationCategories.id,
+      reserved: sql<number>`count(distinct ${privateUnitAllocations.unitId})`.mapWith(Number),
+      occupied: sql<number>`count(distinct ${privateUnitAllocations.unitId}) filter (where ${bookings.accommodationStatus} = 'CHECKED_IN')`.mapWith(Number),
+    })
       .from(privateUnitAllocations).innerJoin(bookings, eq(bookings.id, privateUnitAllocations.bookingId)).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).innerJoin(events, eq(events.id, bookings.eventId))
       .where(and(isNull(privateUnitAllocations.releasedAt), eq(bookings.paymentStatus, "PAID"), ne(bookings.accommodationStatus, "CANCELLED"), ne(bookings.accommodationStatus, "CHECKED_OUT"), scope)).groupBy(accommodationCategories.id),
   ]);
 
   const occupantsByCategory = new Map(occupantRows.map((row) => [row.categoryId, row]));
-  const privateByCategory = new Map(privateRows.map((row) => [row.categoryId, Number(row.reserved)]));
+  const privateByCategory = new Map(privateRows.map((row) => [row.categoryId, { reserved: Number(row.reserved), occupied: Number(row.occupied) }]));
   const rows = inventoryRows.map((row) => {
     const occupancy = occupantsByCategory.get(row.categoryId);
     const capacity = Number(row.capacity ?? 0);
-    const reserved = row.mode === "PRIVATE" ? (privateByCategory.get(row.categoryId) ?? 0) : Number(occupancy?.assigned ?? 0);
-    return { ...row, capacity, reserved, checkedIn: Number(occupancy?.checkedIn ?? 0), unassigned: Number(occupancy?.unassigned ?? 0), occupancyPercent: capacity ? Math.min(100, Math.round(reserved / capacity * 100)) : 0, spaceLabel: row.mode === "PRIVATE" ? "units" : "bedspaces" };
+    const privateInventory = privateByCategory.get(row.categoryId);
+    const reserved = row.mode === "PRIVATE" ? (privateInventory?.reserved ?? 0) : Number(occupancy?.assigned ?? 0);
+    const occupied = row.mode === "PRIVATE" ? (privateInventory?.occupied ?? 0) : Number(occupancy?.occupied ?? 0);
+    return { ...row, capacity, reserved, occupied, checkedIn: Number(occupancy?.checkedIn ?? 0), unassigned: Number(occupancy?.unassigned ?? 0), occupancyPercent: capacity ? Math.min(100, Math.round(occupied / capacity * 100)) : 0, spaceLabel: row.mode === "PRIVATE" ? "units" : "bedspaces" };
   });
   return {
     events: eventRows,

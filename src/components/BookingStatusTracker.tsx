@@ -1,12 +1,13 @@
 interface Props {
   paymentStatus: "PENDING" | "PAID" | "FAILED" | "REFUNDED" | "CANCELLED";
   accommodationStatus: "UNALLOCATED" | "ALLOCATED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLED";
+  isComplimentary?: boolean;
 }
 
 const STEPS = ["Reserved", "Paid", "Allocated", "Checked in", "Checked out"] as const;
 
 /** A plain-language "where is my booking" tracker, since payment/accommodation status as raw enum labels weren't clear on their own. */
-export function BookingStatusTracker({ paymentStatus, accommodationStatus }: Props) {
+export function BookingStatusTracker({ paymentStatus, accommodationStatus, isComplimentary = false }: Props) {
   if (paymentStatus === "CANCELLED" || accommodationStatus === "CANCELLED") {
     return (
       <div
@@ -29,7 +30,8 @@ export function BookingStatusTracker({ paymentStatus, accommodationStatus }: Pro
 
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }} role="list" aria-label="Booking status">
-      {STEPS.map((label, i) => {
+      {STEPS.map((defaultLabel, i) => {
+        const label = isComplimentary && i === 1 ? "Complimentary" : defaultLabel;
         const done = i <= currentStep;
         return (
           <span key={label} style={{ display: "flex", alignItems: "center", gap: "8px" }} role="listitem">

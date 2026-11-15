@@ -16,6 +16,9 @@ import { autoHoldBedspaces, autoHoldUnit, holdBedspace, holdEntireRoom, holdUnit
 import { nextBookingReference } from "./reference";
 import { recordAudit } from "@/lib/audit";
 import { quoteCoupon, recordBookingCouponRedemption, recordOrderCouponRedemption } from "@/lib/coupons/coupons";
+import { enqueueBookingEmails } from "@/lib/payments/confirm-payment";
+import { processPendingEmails } from "@/lib/email/outbox";
+import type { Actor } from "@/lib/authz/authorize";
 
 export interface OccupantInput {
   name: string;
@@ -85,6 +88,26 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
 }
 
 export async function createBookingOrder(input: CreateBookingOrderInput): Promise<CreateBookingOrderResult> {
+  return createBookingOrderInternal(input);
+}
+
+export async function createComplimentaryBookingOrder(
+  actor: Actor,
+  input: CreateBookingOrderInput & { reason: string },
+): Promise<CreateBookingOrderResult> {
+  if (!actor.roleKeys.includes("super_admin")) throw new Error("Only a Super Admin can create complimentary bookings.");
+  const reason = input.reason.trim();
+  if (reason.length < 5 || reason.length > 500) throw new Error("Enter a complimentary booking reason between 5 and 500 characters.");
+  const { reason: _reason, ...bookingInput } = input;
+  const result = await createBookingOrderInternal(bookingInput, { actor, reason });
+  try { await processPendingEmails(5); } catch (error) { console.error("Could not process complimentary booking confirmation emails:", error); }
+  return result;
+}
+
+async function createBookingOrderInternal(
+  input: CreateBookingOrderInput,
+  complimentary?: { actor: Actor; reason: string },
+): Promise<CreateBookingOrderResult> {
   assertNonEmptyName(input.bookerName, "Booker name");
   assertNonEmptyName(input.bookerPhone, "Phone number");
   assertNonEmptyName(input.bookerEmail, "Email");
@@ -127,13 +150,13 @@ export async function createBookingOrder(input: CreateBookingOrderInput): Promis
     const subtotalMinor = details.reduce((total, { category, item }) => total + (
       category.pricingModel === "PER_PERSON" ? category.defaultPriceMinor * item.occupants.length : category.defaultPriceMinor
     ), 0);
-    const coupon = input.couponCode?.trim() ? await quoteCoupon(tx, {
+    const coupon = !complimentary && input.couponCode?.trim() ? await quoteCoupon(tx, {
       code: input.couponCode, eventId: first.event.id, email: input.bookerEmail, phone: input.bookerPhone,
       items: details.map(({ category, item }) => ({ categoryId: category.id, subtotalMinor: category.pricingModel === "PER_PERSON" ? category.defaultPriceMinor * item.occupants.length : category.defaultPriceMinor })),
     }) : null;
     const discountMinor = coupon?.discountMinor ?? 0;
-    const amountMinor = subtotalMinor - discountMinor;
-    if (amountMinor <= 0) throw new Error("The discount cannot cover the entire booking total. Choose a smaller fixed discount.");
+    const amountMinor = complimentary ? 0 : subtotalMinor - discountMinor;
+    if (!complimentary && amountMinor <= 0) throw new Error("The discount cannot cover the entire booking total. Choose a smaller fixed discount.");
     const reference = await nextBookingReference(tx, first.event.id, first.lodge.name);
     const [order] = await tx.insert(bookingOrders).values({
       eventId: first.event.id,
@@ -149,6 +172,8 @@ export async function createBookingOrder(input: CreateBookingOrderInput): Promis
       discountMinor,
       couponCode: coupon?.code ?? null,
       currency: first.event.currency,
+      isComplimentary: Boolean(complimentary),
+      paymentStatus: complimentary ? "PAID" : "PENDING",
     }).returning();
     if (!order) throw new Error("Could not create checkout.");
 
@@ -175,7 +200,18 @@ export async function createBookingOrder(input: CreateBookingOrderInput): Promis
         bookerName: input.bookerName,
         bookerPhone: input.bookerPhone,
         bookerEmail: input.bookerEmail,
-      }, order.id, index === 0 ? reference : undefined, { amountMinor: itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null }));
+      }, order.id, index === 0 ? reference : undefined, { amountMinor: complimentary ? 0 : itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null, allowZero: Boolean(complimentary), isComplimentary: Boolean(complimentary) }));
+    }
+    if (complimentary) {
+      const bookingIds = created.map((booking) => booking.bookingId);
+      await tx.update(bookings).set({ paymentStatus: "PAID", isComplimentary: true, accommodationStatus: "ALLOCATED", allocationStatus: "FULLY_ALLOCATED", updatedAt: new Date() }).where(inArray(bookings.id, bookingIds));
+      await tx.delete(inventoryHolds).where(inArray(inventoryHolds.bookingId, bookingIds));
+      await enqueueBookingEmails(tx, {
+        dedupeBase: order.id, reference: order.reference, recipientName: order.bookerName, recipientEmail: order.bookerEmail,
+        bookerName: order.bookerName, amountMinor: order.subtotalMinor, isComplimentary: true, bookingIds,
+      });
+      await recordAudit(tx, { actor: complimentary.actor, action: "booking.complimentary_created", entityType: "booking_order", entityId: order.id,
+        after: { reference: order.reference, amountMinor: 0, subtotalMinor, bookingIds }, reason: complimentary.reason });
     }
     return { reference, amountMinor, currency: first.event.currency, bookings: created };
   });
@@ -186,7 +222,7 @@ async function createBookingInTransaction(
   input: CreateBookingInput,
   checkoutOrderId?: string,
   referenceOverride?: string,
-  pricingOverride?: { amountMinor: number; discountMinor: number; couponCode: string | null },
+  pricingOverride?: { amountMinor: number; discountMinor: number; couponCode: string | null; allowZero?: boolean; isComplimentary?: boolean },
 ): Promise<CreateBookingResult> {
     assertNonEmptyName(input.bookerName, "Booker name");
     assertNonEmptyName(input.bookerPhone, "Phone number");
@@ -219,7 +255,7 @@ async function createBookingInTransaction(
       : null;
     const discountMinor = pricingOverride?.discountMinor ?? coupon?.discountMinor ?? 0;
     const amountMinor = pricingOverride?.amountMinor ?? subtotalMinor - discountMinor;
-    if (amountMinor <= 0) throw new Error("The discount cannot cover the entire booking total. Choose a smaller fixed discount.");
+    if (amountMinor <= 0 && !pricingOverride?.allowZero) throw new Error("The discount cannot cover the entire booking total. Choose a smaller fixed discount.");
     const couponCode = pricingOverride?.couponCode ?? coupon?.code ?? null;
 
     const assignments = await resolveAssignments(tx, category, input, occupantCount, event.holdMinutes);
@@ -252,6 +288,7 @@ async function createBookingInTransaction(
         amountMinor,
         discountMinor,
         couponCode,
+        isComplimentary: pricingOverride?.isComplimentary ?? false,
         currency: event.currency,
       })
       .returning();

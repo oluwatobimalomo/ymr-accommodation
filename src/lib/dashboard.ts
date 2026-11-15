@@ -66,22 +66,22 @@ export async function getDashboardStats(filters: { from?: string; to?: string } 
     .select({
       total: sql<number>`count(*)`.mapWith(Number),
       pending: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PENDING')`.mapWith(Number),
-      paid: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PAID')`.mapWith(Number),
+      paid: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false)`.mapWith(Number),
       failed: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'FAILED')`.mapWith(Number),
       unallocated: sql<number>`count(*) filter (where ${bookings.accommodationStatus} = 'UNALLOCATED')`.mapWith(Number),
-      paidAmountMinor: sql<number>`coalesce(sum(${bookings.amountMinor}) filter (where ${bookings.paymentStatus} = 'PAID'), 0)`.mapWith(Number),
+      paidAmountMinor: sql<number>`coalesce(sum(${bookings.amountMinor}) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false), 0)`.mapWith(Number),
     })
     .from(bookings)
     .where(bookingCondition),
 
-  db.select({ date: sql<string>`to_char(date_trunc('day', ${bookings.createdAt}), 'YYYY-MM-DD')`, amount: sql<number>`coalesce(sum(${bookings.amountMinor}) filter (where ${bookings.paymentStatus} = 'PAID'), 0)`.mapWith(Number), count: sql<number>`count(*)`.mapWith(Number) }).from(bookings).where(bookingCondition).groupBy(sql`date_trunc('day', ${bookings.createdAt})`).orderBy(sql`date_trunc('day', ${bookings.createdAt}) desc`).limit(30),
+  db.select({ date: sql<string>`to_char(date_trunc('day', ${bookings.createdAt}), 'YYYY-MM-DD')`, amount: sql<number>`coalesce(sum(${bookings.amountMinor}) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false), 0)`.mapWith(Number), count: sql<number>`count(*)`.mapWith(Number) }).from(bookings).where(bookingCondition).groupBy(sql`date_trunc('day', ${bookings.createdAt})`).orderBy(sql`date_trunc('day', ${bookings.createdAt}) desc`).limit(30),
 
   db
     .select({ count: sql<number>`count(distinct ${bookingOccupants.unitId})`.mapWith(Number) })
     .from(bookingOccupants)
     .where(sql`${bookingOccupants.unitId} is not null`),
 
-  db.select({ id: bookings.id, reference: bookings.reference, guestName: bookings.bookerName, lodgeName: lodges.name, categoryName: accommodationCategories.name, paymentStatus: bookings.paymentStatus, accommodationStatus: bookings.accommodationStatus, amountMinor: bookings.amountMinor, checkInDate: accommodationCategories.checkInDate, createdAt: bookings.createdAt })
+  db.select({ id: bookings.id, reference: bookings.reference, guestName: bookings.bookerName, lodgeName: lodges.name, categoryName: accommodationCategories.name, paymentStatus: bookings.paymentStatus, isComplimentary: bookings.isComplimentary, accommodationStatus: bookings.accommodationStatus, amountMinor: bookings.amountMinor, checkInDate: accommodationCategories.checkInDate, createdAt: bookings.createdAt })
     .from(bookings).innerJoin(accommodationCategories, sql`${accommodationCategories.id} = ${bookings.categoryId}`).innerJoin(lodges, sql`${lodges.id} = ${accommodationCategories.lodgeId}`)
     .where(bookingCondition).orderBy(sql`${bookings.createdAt} desc`).limit(8),
   ]);

@@ -303,9 +303,9 @@ async function confirmOrderPayment(
   return { status: "confirmed" };
 }
 
-async function enqueueBookingEmails(
+export async function enqueueBookingEmails(
   tx: Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0],
-  input: { dedupeBase: string; reference: string; recipientName: string; recipientEmail: string; bookerName: string; amountMinor: number; bookingIds: string[]; couponCode?: string; subtotalMinor?: number; discountMinor?: number; gift?: { name: string; email: string } },
+  input: { dedupeBase: string; reference: string; recipientName: string; recipientEmail: string; bookerName: string; amountMinor: number; bookingIds: string[]; couponCode?: string; subtotalMinor?: number; discountMinor?: number; gift?: { name: string; email: string }; isComplimentary?: boolean },
 ) {
   const bookingRows = await tx.select({ id: bookings.id, reference: bookings.reference, categoryName: accommodationCategories.name, lodgeId: lodges.id, lodgeName: lodges.name, lodgeAddress: lodges.address, lodgeImages: lodges.images, whatsappGroupUrl: lodges.whatsappGroupUrl, checkInDate: accommodationCategories.checkInDate, checkOutDate: accommodationCategories.checkOutDate, coordinatorName: lodges.contactName, coordinatorPhone: lodges.contactPhone })
     .from(bookings).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).where(inArray(bookings.id, input.bookingIds));
@@ -333,7 +333,7 @@ async function enqueueBookingEmails(
     const discount = input.couponCode && (input.discountMinor ?? 0) > 0
       ? { code: input.couponCode, subtotal: formatNaira(input.subtotalMinor ?? input.amountMinor + input.discountMinor!), amount: formatNaira(input.discountMinor!) }
       : undefined;
-    const content = await bookingEmailMessage({ recipientName: message.recipientName, bookerName: input.bookerName, reference: input.reference, amount: formatNaira(input.amountMinor), discount, items, gift: message.gift });
+    const content = await bookingEmailMessage({ recipientName: message.recipientName, bookerName: input.bookerName, reference: input.reference, amount: formatNaira(input.amountMinor), discount, items, gift: message.gift, isComplimentary: input.isComplimentary });
     await tx.insert(emailOutbox).values({ dedupeKey: message.dedupeKey, recipientEmail: message.recipientEmail, subject: content.subject, textBody: content.text, htmlBody: content.html, attachments: content.attachments }).onConflictDoNothing({ target: emailOutbox.dedupeKey });
   }
 }

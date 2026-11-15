@@ -19,7 +19,11 @@ export async function getBookingsDashboard(actor: Actor, filters: BookingListFil
     }
     where.push(inArray(lodges.id, permittedLodges));
   }
-  if (canSeeFinancials && ["PENDING", "PAID", "FAILED", "REFUNDED", "CANCELLED"].includes(filters.status ?? "")) where.push(eq(bookings.paymentStatus, filters.status as never));
+  if (canSeeFinancials && filters.status === "COMPLIMENTARY") where.push(eq(bookings.isComplimentary, true));
+  else if (canSeeFinancials && ["PENDING", "PAID", "FAILED", "REFUNDED", "CANCELLED"].includes(filters.status ?? "")) {
+    where.push(eq(bookings.paymentStatus, filters.status as never));
+    if (filters.status === "PAID") where.push(eq(bookings.isComplimentary, false));
+  }
   if (filters.lodgeId && globallyScoped) where.push(eq(lodges.id, filters.lodgeId));
   if (filters.from && !Number.isNaN(Date.parse(filters.from))) where.push(gte(bookings.createdAt, new Date(`${filters.from}T00:00:00`)));
   if (filters.to && !Number.isNaN(Date.parse(filters.to))) where.push(lte(bookings.createdAt, new Date(`${filters.to}T23:59:59.999`)));
@@ -34,19 +38,22 @@ export async function getBookingsDashboard(actor: Actor, filters: BookingListFil
       bookerPhone: bookings.bookerPhone,
       bookerEmail: bookings.bookerEmail,
       paymentStatus: bookings.paymentStatus,
+      isComplimentary: bookings.isComplimentary,
       accommodationStatus: bookings.accommodationStatus,
+      allocationStatus: bookings.allocationStatus,
       amountMinor: bookings.amountMinor,
       currency: bookings.currency,
       createdAt: bookings.createdAt,
       categoryName: accommodationCategories.name,
       lodgeName: lodges.name,
+      lodgeId: lodges.id,
     })
     .from(bookings)
     .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))
     .innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId));
   const [rows, totals, transactions] = await Promise.all([
     base.where(condition).orderBy(desc(bookings.createdAt)).limit(filters.all ? 10000 : limit).offset(filters.all ? 0 : (page - 1) * limit),
-    db.select({ count: count(), amountMinor: sum(sql`case when ${bookings.paymentStatus} = 'PAID' then ${bookings.amountMinor} else 0 end`).mapWith(Number), paid: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PAID')`.mapWith(Number), pending: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PENDING')`.mapWith(Number) }).from(bookings).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).where(condition),
+    db.select({ count: count(), amountMinor: sum(sql`case when ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false then ${bookings.amountMinor} else 0 end`).mapWith(Number), paid: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false)`.mapWith(Number), pending: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PENDING')`.mapWith(Number) }).from(bookings).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).where(condition),
     db.select({ count: count() }).from(paymentTransactions).innerJoin(bookings, eq(bookings.id, paymentTransactions.bookingId)).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).where(condition),
   ]);
   const safeTotals = totals[0] ?? { count: 0, amountMinor: 0, paid: 0, pending: 0 };

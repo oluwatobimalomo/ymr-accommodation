@@ -46,14 +46,14 @@ export default async function AdminBookingDetailPage({
       <Link className="booking-detail-back" href="/admin/bookings">&larr; All bookings</Link>
       <header className="booking-detail-heading">
         <div><span className="eyebrow">Booking reference</span><h1>{booking.reference}</h1></div>
-        <div className="booking-status-tags">{canSeeFinancials && <span className={`status-pill status-${booking.paymentStatus.toLowerCase()}`}>{booking.paymentStatus}</span>}<span className={`status-pill status-${booking.accommodationStatus.toLowerCase()}`}>{booking.accommodationStatus.replace(/_/g, " ")}</span></div>
+        <div className="booking-status-tags">{canSeeFinancials && <span className={`status-pill status-${booking.paymentStatus.toLowerCase()}`}>{(checkoutOrder?.isComplimentary ?? booking.isComplimentary) ? "Complimentary" : booking.paymentStatus}</span>}<span className={`status-pill status-${booking.accommodationStatus.toLowerCase()}`}>{booking.accommodationStatus.replace(/_/g, " ")}</span></div>
       </header>
       <ErrorBanner error={error} />
 
       <section className="card booking-summary-card">
         <div className="booking-summary-primary"><span className="eyebrow">Booked by</span><strong>{booking.bookerName}</strong><p>{booking.bookerPhone} <span>·</span> {booking.bookerEmail}</p></div>
         <div className="booking-summary-stay"><span className="eyebrow">Accommodation</span><strong>{category?.name || "Accommodation"}</strong><span>{summaryCount === 1 ? "1 stay" : `${summaryCount} stays in this order`}</span></div>
-        {canSeeFinancials && <div className="booking-summary-total"><span className="eyebrow">{checkoutOrder ? "Order total" : "Booking total"}</span><strong>{formatNaira(summaryAmount)}</strong>{checkoutOrder && <span>One payment · {checkoutOrder.paymentStatus.toLowerCase()}</span>}{(checkoutOrder?.couponCode || booking.couponCode) && <span>Discount code {checkoutOrder?.couponCode ?? booking.couponCode} · saved {formatNaira(checkoutOrder?.discountMinor ?? booking.discountMinor)}</span>}</div>}
+        {canSeeFinancials && <div className="booking-summary-total"><span className="eyebrow">{checkoutOrder ? "Order total" : "Booking total"}</span><strong>{formatNaira(summaryAmount)}</strong>{(checkoutOrder?.isComplimentary ?? booking.isComplimentary) ? <span>Complimentary · no payment collected</span> : checkoutOrder && <span>One payment · {checkoutOrder.paymentStatus.toLowerCase()}</span>}{(checkoutOrder?.couponCode || booking.couponCode) && <span>Discount code {checkoutOrder?.couponCode ?? booking.couponCode} · saved {formatNaira(checkoutOrder?.discountMinor ?? booking.discountMinor)}</span>}</div>}
       </section>
 
       {checkoutOrder && <details className="card booking-order-disclosure">

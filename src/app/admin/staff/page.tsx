@@ -15,6 +15,11 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: P
   return <div className="admin-page stack staff-access-page">
     <header className="admin-page-heading staff-access-heading"><div><span className="eyebrow">Administration</span><h1>Staff access</h1><p>Review access requests and manage operational staff.</p></div></header>
     <div className="staff-page-status"><ErrorBanner error={params.error} /></div>
+    <section className="staff-access-overview" aria-label="Staff access overview">
+      <div><span className="staff-access-kicker">Access requests</span><strong>{directory.requests.length}</strong><small>Awaiting review</small></div>
+      <div><span className="staff-access-kicker">Staff accounts</span><strong>{directory.staff.length}</strong><small>Across your team</small></div>
+      <p>Keep staff access current. Coordinators see assigned lodges; overseers can work across all lodges.</p>
+    </section>
     <div className="staff-access-grid">
       <section className="card staff-access-create">
         <div className="staff-access-card-heading"><span className="staff-access-kicker">Administrator setup</span><h2>Add a staff member</h2></div>
@@ -31,21 +36,22 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: P
         <div className="staff-self-register"><strong>Let staff request access themselves</strong><span>Share this registration link with staff. They set their own password and remain pending until approval.</span><a href="/staff">/staff ↗</a></div>
       </section>
 
-      <section className="card staff-access-directory-panel">
-        <section className="staff-directory-section" aria-labelledby="staff-pending-heading">
+      <div className="staff-access-directory-panel">
+        <section className="card staff-directory-section" aria-labelledby="staff-pending-heading">
           <div className="staff-section-title"><div><span className="staff-access-kicker">Approval queue</span><h2 id="staff-pending-heading">Access requests</h2></div><span className="staff-count-badge">{directory.requests.length} pending</span></div>
           {directory.requests.length ? <div className="staff-request-list">{directory.requests.map((request) => <article className="staff-request-card" key={request.id}>
-            <div className="staff-identity"><strong>{request.name}</strong><span>{request.email}</span><small>Requested {directory.roles.find((role) => role.key === request.requestedRole)?.name ?? request.requestedRole} · {request.createdAt.toLocaleDateString()}</small></div>
+            <div className="staff-request-heading"><div className="staff-identity"><strong>{request.name}</strong><span>{request.email}</span><small>Requested {directory.roles.find((role) => role.key === request.requestedRole)?.name ?? request.requestedRole} · {request.createdAt.toLocaleDateString()}</small></div>
+              <form method="post" action="/api/admin/staff" className="staff-reject-form"><input type="hidden" name="intent" value="reject" /><input type="hidden" name="requestId" value={request.id} /><button className="btn secondary" type="submit">Decline request</button></form>
+            </div>
             <form method="post" action="/api/admin/staff" className="staff-approval-form">
               <input type="hidden" name="intent" value="approve" /><input type="hidden" name="requestId" value={request.id} />
               <label className="field"><span>Approve as</span><select name="roleKey" defaultValue={request.requestedRole}>{directory.roles.filter((role) => role.key === "accommodation_officer" || role.key === "accommodation_overseer").map((role) => <option value={role.key} key={role.key}>{role.name}</option>)}</select></label>
               <div className="staff-lodge-field"><span className="staff-field-label">Assign lodges (Coordinators only)</span><LodgeMultiSelect lodges={directory.lodges} /><small>Leave unselected for an Overseer; they automatically cover all lodges.</small></div>
               <div className="staff-approval-actions"><button className="btn" type="submit">Approve access</button></div>
             </form>
-            <form method="post" action="/api/admin/staff" className="staff-reject-form"><input type="hidden" name="intent" value="reject" /><input type="hidden" name="requestId" value={request.id} /><button className="btn secondary" type="submit">Decline request</button></form>
           </article>)}</div> : <p className="staff-empty-state">No access requests are waiting for review.</p>}
         </section>
-        <section className="staff-directory-section" aria-labelledby="staff-accounts-heading">
+        <section className="card staff-directory-section" aria-labelledby="staff-accounts-heading">
           <div className="staff-section-title"><div><span className="staff-access-kicker">Current team</span><h2 id="staff-accounts-heading">Staff accounts</h2></div><span className="staff-count-badge">{directory.staff.length} accounts</span></div>
           <div className="staff-directory">{directory.staff.map((member) => <article className="staff-directory-row" key={member.id}>
             <div className="staff-identity"><strong>{member.name}</strong><span>{member.email}</span><small>{member.roleKey ? directory.roles.find((role) => role.key === member.roleKey)?.name ?? member.roleKey : "No role assigned"} · {member.status}</small></div>
@@ -59,7 +65,7 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: P
             </form></details>}
           </article>)}</div>
         </section>
-      </section>
+      </div>
     </div>
   </div>;
 }

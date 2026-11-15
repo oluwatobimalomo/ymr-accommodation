@@ -11,6 +11,7 @@ const links = [
   { href: "/admin/events", label: "Events", icon: "events" },
   { href: "/admin/coupons", label: "Discount codes", icon: "payments" },
   { href: "/admin/bookings", label: "Bookings", icon: "bookings" },
+  { href: "/admin/complimentary-bookings", label: "Complimentary bookings", icon: "bookings" },
   { href: "/admin/operations", label: "Guest operations", icon: "operations" },
   { href: "/admin/reports", label: "Reports", icon: "reports" },
   { href: "/admin/occupancy-reports", label: "Occupancy reports", icon: "reports" },
@@ -43,7 +44,9 @@ export function AdminNavigation({ actor }: { actor: Actor }) {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => setIsOpen(false), [pathname]);
-  const visibleLinks = links.filter((link) => link.href === "/admin/reports"
+  const visibleLinks = links.filter((link) => link.href === "/admin"
+    ? actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read")
+    : link.href === "/admin/reports"
     ? actor.globalPermissions.has("reports.read") || actor.scopedPermissions.has("reports.read")
     : link.href === "/admin/staff" ? actor.globalPermissions.has("users.manage")
     : link.href === "/admin/events" ? actor.globalPermissions.has("events.manage")
@@ -54,6 +57,7 @@ export function AdminNavigation({ actor }: { actor: Actor }) {
     : link.href === "/admin/lodges" ? actor.globalPermissions.has("inventory.write")
     : link.href === "/admin/operations" || link.href === "/admin/bookings" || link.href === "/admin/support"
       ? actor.globalPermissions.has(link.href === "/admin/support" ? "support.read" : "booking.read") || actor.scopedPermissions.has(link.href === "/admin/support" ? "support.read" : "booking.read")
+      : link.href === "/admin/complimentary-bookings" ? actor.roleKeys.includes("super_admin")
       : true);
   return (
     <>

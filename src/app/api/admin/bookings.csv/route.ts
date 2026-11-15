@@ -13,8 +13,8 @@ const columns = {
   email: ["Email address", (r: Record<string, any>) => r.bookerEmail],
   lodge: ["Lodge", (r: Record<string, any>) => r.lodgeName],
   apartment: ["Apartment", (r: Record<string, any>) => r.categoryName],
-  amount: ["Amount paid", (r: Record<string, any>) => r.amountMinor / 100],
-  payment: ["Order status", (r: Record<string, any>) => r.paymentStatus],
+  amount: ["Amount paid", (r: Record<string, any>) => r.isComplimentary ? 0 : r.amountMinor / 100],
+  payment: ["Order status", (r: Record<string, any>) => r.isComplimentary ? "Complimentary" : r.paymentStatus],
   stay: ["Accommodation status", (r: Record<string, any>) => r.accommodationStatus],
 } as const;
 

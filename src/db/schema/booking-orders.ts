@@ -1,4 +1,4 @@
-import { integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { events } from "./events";
 import { paymentStatus } from "./enums";
 
@@ -19,6 +19,7 @@ export const bookingOrders = pgTable("booking_orders", {
   couponCode: text("coupon_code"),
   currency: text("currency").notNull(),
   paymentStatus: paymentStatus("payment_status").notNull().default("PENDING"),
+  isComplimentary: boolean("is_complimentary").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

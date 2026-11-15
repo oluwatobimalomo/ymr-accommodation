@@ -25,6 +25,7 @@ interface Props {
   allowEntireRoomBooking: boolean;
   rooms: RoomData[];
   action: string;
+  complimentary?: boolean;
 }
 
 interface OccupantDraft {
@@ -42,6 +43,7 @@ export function BookingForm({
   allowEntireRoomBooking,
   rooms,
   action,
+  complimentary = false,
 }: Props) {
   const [liveRooms, setLiveRooms] = useState(rooms);
   const [selected, setSelected] = useState<OccupantDraft[]>([]);
@@ -296,12 +298,12 @@ export function BookingForm({
             <label htmlFor="bookerEmail">Email</label>
             <input id="bookerEmail" name="bookerEmail" type="email" required autoComplete="email" value={bookerEmail} onChange={(event) => setBookerEmail(event.target.value)} />
           </div>
-          <div className="coupon-checkout-control"><div className="field">
+          {!complimentary && <div className="coupon-checkout-control"><div className="field">
             <label htmlFor="couponCode">Discount code <small className="field-hint">Optional</small></label>
             <input id="couponCode" name="couponCode" value={couponCode} onChange={(event) => { setCouponCode(event.target.value.toUpperCase()); setCouponQuote(null); setCouponFeedback(""); }} autoComplete="off" maxLength={32} placeholder="Enter a code" />
-          </div><button type="button" className="btn secondary coupon-apply-button" onClick={applyCoupon} disabled={applyingCoupon}>{applyingCoupon ? "Checking…" : "Apply"}</button></div>
-          {couponFeedback && <p className={`coupon-feedback${activeCoupon ? " is-success" : " is-error"}`} role={activeCoupon ? "status" : "alert"}>{couponFeedback}</p>}
-          <label className="gift-booking-toggle"><input type="checkbox" checked={isGiftBooking} onChange={(event) => setIsGiftBooking(event.target.checked)} /> <span><strong>Gift this to someone</strong><small>Enter their details so their reservation ticket can be sent to them.</small></span></label>
+          </div><button type="button" className="btn secondary coupon-apply-button" onClick={applyCoupon} disabled={applyingCoupon}>{applyingCoupon ? "Checking…" : "Apply"}</button></div>}
+          {!complimentary && couponFeedback && <p className={`coupon-feedback${activeCoupon ? " is-success" : " is-error"}`} role={activeCoupon ? "status" : "alert"}>{couponFeedback}</p>}
+          {!complimentary && <label className="gift-booking-toggle"><input type="checkbox" checked={isGiftBooking} onChange={(event) => setIsGiftBooking(event.target.checked)} /> <span><strong>Gift this to someone</strong><small>Enter their details so their reservation ticket can be sent to them.</small></span></label>}
           {mode === "SHARED" && !isGiftBooking && occupantSlots.length === 1 && <div className="field"><label htmlFor="bookerGender">Your gender</label><select id="bookerGender" required value={bookerGender} onChange={(event) => setBookerGender(event.target.value as "MALE" | "FEMALE" | "")}><option value="" disabled>Select</option><option value="MALE">Male</option><option value="FEMALE">Female</option></select></div>}
         </div>
       )}
@@ -324,13 +326,15 @@ export function BookingForm({
 
       {occupantSlots.length === 1 && !isGiftBooking && <><input type="hidden" name="occupant_name_0" value={bookerName} /><input type="hidden" name="occupant_gender_0" value={mode === "SHARED" ? bookerGender : "UNSPECIFIED"} /><input type="hidden" name="occupant_phone_0" value={bookerPhone} /><input type="hidden" name="occupant_email_0" value={bookerEmail} /></>}
 
+      {complimentary && <div className="field"><label htmlFor="complimentaryReason">Reason for complimentary reservation</label><textarea id="complimentaryReason" name="reason" required minLength={5} maxLength={500} rows={3} placeholder="e.g. YMR Secretariat guest accommodation" /></div>}
+
       <div className="booking-total" aria-live="polite">
         <span><strong>{activeCoupon ? "Total after discount" : occupantSlots.length ? (pricingModel === "PER_PERSON" ? "Estimated total" : "Accommodation total") : "Your total"}</strong><small>{occupantSlots.length ? (pricingModel === "PER_PERSON" ? `${occupantSlots.length} guest${occupantSlots.length === 1 ? "" : "s"} × ${formatNaira(priceMinor)} per person` : "For this accommodation") : "Select bedspaces to calculate your total."}{activeCoupon && <><br />{formatNaira(totalMinor)} subtotal · {activeCoupon.code} saves {formatNaira(activeCoupon.discountMinor)}</>}</small></span>
-        <strong>{occupantSlots.length ? formatNaira(activeCoupon?.amountMinor ?? totalMinor) : "—"}</strong>
+        <strong>{complimentary ? "Complimentary" : occupantSlots.length ? formatNaira(activeCoupon?.amountMinor ?? totalMinor) : "—"}</strong>
       </div>
 
       <button className="btn" type="submit" disabled={!canSubmit}>
-        Review and reserve
+        {complimentary ? "Create complimentary booking" : "Review and reserve"}
       </button>
     </form>
   );
