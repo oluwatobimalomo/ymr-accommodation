@@ -3,7 +3,7 @@
  *  YMR THEME - THE ONLY FILE THAT NEEDS EDITING TO REBRAND
  * ============================================================================
  *  Colors are sampled from the official YMR/RCCG flame-and-dove logo
- *  (public/ymr-mark.png). Geist is loaded in the root layout and used
+ *  (public/ymr-mark.png). Inter is loaded in the root layout and used
  *  throughout the interface.
  *
  *  Keep font family assignments here aligned with the root layout variables.
@@ -41,8 +41,8 @@ export const theme = {
     infoSoft: "#DBEAFE",
   },
   font: {
-    display: 'var(--font-geist-sans), system-ui, sans-serif',
-    body: 'var(--font-geist-sans), system-ui, sans-serif',
+    display: 'var(--font-inter), system-ui, sans-serif',
+    body: 'var(--font-inter), system-ui, sans-serif',
     mono: 'var(--font-geist-mono), ui-monospace, monospace',
   },
   type: {

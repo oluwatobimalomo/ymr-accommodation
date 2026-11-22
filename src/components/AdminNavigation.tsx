@@ -5,23 +5,43 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Actor } from "@/lib/authz/authorize";
 
-const links = [
-  { href: "/admin", label: "Dashboard", icon: "dashboard" },
-  { href: "/admin/lodges", label: "Lodges", icon: "lodges" },
-  { href: "/admin/events", label: "Events", icon: "events" },
-  { href: "/admin/coupons", label: "Discount codes", icon: "payments" },
-  { href: "/admin/bookings", label: "Bookings", icon: "bookings" },
-  { href: "/admin/complimentary-bookings", label: "Complimentary bookings", icon: "bookings" },
-  { href: "/admin/operations", label: "Guest operations", icon: "operations" },
-  { href: "/admin/reports", label: "Reports", icon: "reports" },
-  { href: "/admin/occupancy-reports", label: "Occupancy reports", icon: "reports" },
-  { href: "/admin/check-in-reports", label: "Check-in reports", icon: "checkin" },
-  { href: "/admin/payment-reports", label: "Payment reports", icon: "payments" },
-  { href: "/admin/reconciliation", label: "Paystack reconciliation", icon: "payments" },
-  { href: "/admin/support", label: "Support", icon: "support" },
-  { href: "/admin/staff", label: "Staff access", icon: "staff" },
-  { href: "/admin/audit", label: "Audit log", icon: "audit" },
-] as const;
+type NavigationLink = {
+  href: string;
+  label: string;
+  icon: "dashboard" | "lodges" | "events" | "payments" | "bookings" | "operations" | "reports" | "checkin" | "support" | "staff" | "audit";
+};
+
+type NavigationGroup = { label: string; links: NavigationLink[] };
+
+const navigationGroups: NavigationGroup[] = [
+  { label: "Overview", links: [
+    { href: "/admin", label: "Dashboard", icon: "dashboard" },
+  ] },
+  { label: "Inventory & events", links: [
+    { href: "/admin/lodges", label: "Lodges", icon: "lodges" },
+    { href: "/admin/events", label: "Events", icon: "events" },
+  ] },
+  { label: "Reservations & guests", links: [
+    { href: "/admin/bookings", label: "Bookings", icon: "bookings" },
+    { href: "/admin/complimentary-bookings", label: "Complimentary bookings", icon: "bookings" },
+    { href: "/admin/operations", label: "Guest operations", icon: "operations" },
+    { href: "/admin/support", label: "Support", icon: "support" },
+  ] },
+  { label: "Reports & finance", links: [
+    { href: "/admin/reports", label: "Reports", icon: "reports" },
+    { href: "/admin/occupancy-reports", label: "Occupancy reports", icon: "reports" },
+    { href: "/admin/check-in-reports", label: "Check-in reports", icon: "checkin" },
+    { href: "/admin/payment-reports", label: "Payment reports", icon: "payments" },
+    { href: "/admin/reconciliation", label: "Paystack reconciliation", icon: "payments" },
+    { href: "/admin/coupons", label: "Discount codes", icon: "payments" },
+  ] },
+  { label: "Administration", links: [
+    { href: "/admin/staff", label: "Staff access", icon: "staff" },
+    { href: "/admin/audit", label: "Audit log", icon: "audit" },
+  ] },
+];
+
+const links = navigationGroups.flatMap((group) => group.links);
 
 function Icon({ name }: { name: (typeof links)[number]["icon"] }) {
   const paths = {
@@ -44,7 +64,7 @@ export function AdminNavigation({ actor }: { actor: Actor }) {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => setIsOpen(false), [pathname]);
-  const visibleLinks = links.filter((link) => link.href === "/admin"
+  const canSeeLink = (link: (typeof links)[number]) => link.href === "/admin"
     ? actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read")
     : link.href === "/admin/reports"
     ? actor.globalPermissions.has("reports.read") || actor.scopedPermissions.has("reports.read")
@@ -58,16 +78,23 @@ export function AdminNavigation({ actor }: { actor: Actor }) {
     : link.href === "/admin/operations" || link.href === "/admin/bookings" || link.href === "/admin/support"
       ? actor.globalPermissions.has(link.href === "/admin/support" ? "support.read" : "booking.read") || actor.scopedPermissions.has(link.href === "/admin/support" ? "support.read" : "booking.read")
       : link.href === "/admin/complimentary-bookings" ? actor.roleKeys.includes("super_admin")
-      : true);
+      : true;
   return (
     <>
       <button className="admin-nav-toggle" type="button" aria-expanded={isOpen} aria-controls="admin-navigation" onClick={() => setIsOpen((open) => !open)}>
         <span aria-hidden="true">{isOpen ? "×" : "☰"}</span><span>{isOpen ? "Close menu" : "Menu"}</span>
       </button>
       <nav className={`admin-nav${isOpen ? " is-open" : ""}`} id="admin-navigation" aria-label="Admin navigation">
-        {visibleLinks.map(({ href, label, icon }) => {
-          const active = href === "/admin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
-          return <Link key={href} href={href} aria-current={active ? "page" : undefined}><Icon name={icon} /><span>{label}</span></Link>;
+        {navigationGroups.map((group) => {
+          const visibleLinks = group.links.filter(canSeeLink);
+          if (!visibleLinks.length) return null;
+          return <div className="admin-nav-group" role="group" aria-label={group.label} key={group.label}>
+            <span className="admin-nav-group-label">{group.label}</span>
+            {visibleLinks.map(({ href, label, icon }) => {
+              const active = href === "/admin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+              return <Link key={href} href={href} aria-current={active ? "page" : undefined}><Icon name={icon} /><span>{label}</span></Link>;
+            })}
+          </div>;
         })}
       </nav>
     </>

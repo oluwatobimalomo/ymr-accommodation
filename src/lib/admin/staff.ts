@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { lodges, roles, sessions, staffAccessRequests, userLodgeAssignments, userRoles, users } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
@@ -21,19 +21,41 @@ function normalizeStaffInput(input: { name: string; email: string; roleKey: stri
   return { name, email, role, lodgeIds: role.lodgeScoped ? lodgeIds : [] };
 }
 
-export async function getStaffDirectory(actor: Actor) {
+export async function getStaffDirectory(actor: Actor, filters: { q?: string; role?: string; status?: string; page?: number } = {}) {
   authorize(actor, "users.manage");
   const db = getDb();
-  const [staff, lodgeRows, requests] = await Promise.all([
-    db.select({ id: users.id, name: users.name, email: users.email, status: users.status, roleKey: roles.key })
-      .from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId)).orderBy(users.name),
+  const query = filters.q?.trim().slice(0, 100) ?? "";
+  const role = filters.role?.trim() ?? "";
+  const status = filters.status === "ACTIVE" || filters.status === "DISABLED" ? filters.status : "";
+  const pageSize = 12;
+  const conditions = [];
+  if (query) conditions.push(or(ilike(users.name, `%${query}%`), ilike(users.email, `%${query}%`))!);
+  if (role) conditions.push(eq(roles.key, role));
+  if (status) conditions.push(eq(users.status, status));
+  const where = conditions.length ? and(...conditions) : undefined;
+  const [staffTotalRows, lodgeRows, requests] = await Promise.all([
+    db.select({ count: sql<number>`count(*)`.mapWith(Number) })
+      .from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId)).where(where),
     db.select({ id: lodges.id, name: lodges.name, status: lodges.status }).from(lodges).orderBy(lodges.name),
     db.select({ id: staffAccessRequests.id, userId: users.id, name: users.name, email: users.email, requestedRole: staffAccessRequests.requestedRole, createdAt: staffAccessRequests.createdAt })
       .from(staffAccessRequests).innerJoin(users, eq(users.id, staffAccessRequests.userId)).where(eq(staffAccessRequests.status, "PENDING")).orderBy(staffAccessRequests.createdAt),
   ]);
-  const assignments = await db.select().from(userLodgeAssignments);
+  const staffTotal = staffTotalRows[0]?.count ?? 0;
+  const pageCount = Math.max(1, Math.ceil(staffTotal / pageSize));
+  const page = Math.min(pageCount, Math.max(1, Math.floor(filters.page ?? 1)));
+  const staff = await db.select({ id: users.id, name: users.name, email: users.email, status: users.status, roleKey: roles.key })
+    .from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(where).orderBy(users.name).limit(pageSize).offset((page - 1) * pageSize);
+  const assignments = staff.length
+    ? await db.select().from(userLodgeAssignments).where(inArray(userLodgeAssignments.userId, staff.map((user) => user.id)))
+    : [];
   return {
     staff: staff.map((user) => ({ ...user, lodgeIds: assignments.filter((assignment) => assignment.userId === user.id).map((assignment) => assignment.lodgeId) })),
+    staffTotal,
+    staffPage: page,
+    staffPageCount: pageCount,
+    staffPageSize: pageSize,
+    filters: { q: query, role, status },
     requests,
     lodges: lodgeRows,
     roles: assignableRoles,

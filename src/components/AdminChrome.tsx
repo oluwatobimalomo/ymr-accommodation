@@ -16,7 +16,6 @@ export function AdminShell({ actor, children }: { actor: Actor; children: React.
           <img src="/ymr-mark.png" alt="" />
           <span><strong>YMR Accommodation</strong><small>Administration</small></span>
         </Link>
-        <p className="admin-nav-label">Workspace</p>
         <AdminNavigation actor={actor} />
         <div className="admin-sidebar-foot">Young Ministers Retreat</div>
       </aside>

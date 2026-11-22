@@ -32,6 +32,7 @@ export interface ApartmentListing {
 
 interface CartItem { categoryId: string; name: string; priceMinor: number; pricingModel: string; mode: "PRIVATE" | "SHARED"; customerSelectsBedspace?: boolean; quantity: number; availableStock?: number; maxOrderQuantity?: number | null; bedspaceIds?: string[]; bedspaceLabels?: Array<{ letter: string; roomName: string }>; }
 interface Guest { name: string; gender: "" | "MALE" | "FEMALE"; }
+type ApartmentFilter = "ALL" | "PRIVATE" | "SHARED" | "AVAILABLE";
 const BAG_KEY = "ymr-accommodation-bag-v1";
 
 export function ApartmentBrowser({ apartments, lodgeName }: { apartments: ApartmentListing[]; lodgeName: string }) {
@@ -39,6 +40,7 @@ export function ApartmentBrowser({ apartments, lodgeName }: { apartments: Apartm
   const [selectedBeds, setSelectedBeds] = useState<Record<string, string[]>>({});
   const [bag, setBag] = useState<CartItem[]>([]);
   const [bagReady, setBagReady] = useState(false);
+  const [apartmentFilter, setApartmentFilter] = useState<ApartmentFilter>("ALL");
   const [bagOpen, setBagOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
   const [bookerName, setBookerName] = useState("");
@@ -62,6 +64,18 @@ export function ApartmentBrowser({ apartments, lodgeName }: { apartments: Apartm
   const couponRequestKey = JSON.stringify([couponCode.trim().toUpperCase(), bookerEmail.trim().toLowerCase(), bookerPhone.replace(/\D/g, ""), bag.map(({ categoryId, quantity }) => [categoryId, quantity]).sort(([a], [b]) => String(a).localeCompare(String(b)))]);
   const activeCoupon = couponQuote?.requestKey === couponRequestKey ? couponQuote : null;
   const needsBedspaceSelection = selected?.mode === "SHARED" && selected.customerSelectsBedspace;
+  const filterOptions: Array<{ key: ApartmentFilter; label: string; count: number }> = [
+    { key: "ALL", label: "All stays", count: apartments.length },
+    { key: "PRIVATE", label: "Private", count: apartments.filter((apartment) => apartment.mode === "PRIVATE").length },
+    { key: "SHARED", label: "Shared", count: apartments.filter((apartment) => apartment.mode === "SHARED").length },
+    { key: "AVAILABLE", label: "Available now", count: apartments.filter((apartment) => apartment.availableStock > 0).length },
+  ];
+  const visibleApartments = apartments.filter((apartment) => {
+    if (apartmentFilter === "PRIVATE") return apartment.mode === "PRIVATE";
+    if (apartmentFilter === "SHARED") return apartment.mode === "SHARED";
+    if (apartmentFilter === "AVAILABLE") return apartment.availableStock > 0;
+    return true;
+  });
 
   useEffect(() => {
     try {
@@ -158,30 +172,42 @@ export function ApartmentBrowser({ apartments, lodgeName }: { apartments: Apartm
   }
 
   return <>
-    <div className="apartment-browser-tools">
-      <p>{apartments.length} apartment{apartments.length === 1 ? "" : "s"} at {lodgeName}</p>
-      <button type="button" className="btn secondary bag-toggle" onClick={() => setBagOpen(true)} aria-label={`Open bag, ${bag.reduce((sum, item) => sum + item.quantity, 0)} items`}>
-        <span aria-hidden="true">▱</span> Bag <span className="bag-count">{bag.reduce((sum, item) => sum + item.quantity, 0)}</span>
-      </button>
+    <div className="apartment-browser-toolbar">
+      <div className="apartment-browser-tools">
+        <p aria-live="polite">{visibleApartments.length} of {apartments.length} apartment{apartments.length === 1 ? "" : "s"} at {lodgeName}</p>
+        <button type="button" className="btn secondary bag-toggle" onClick={() => setBagOpen(true)} aria-label={`Open bag, ${bag.reduce((sum, item) => sum + item.quantity, 0)} items`}>
+          <span aria-hidden="true">▱</span> Bag <span className="bag-count">{bag.reduce((sum, item) => sum + item.quantity, 0)}</span>
+        </button>
+      </div>
+      <div className="apartment-filter-row" role="group" aria-label="Filter apartments">
+        {filterOptions.map((option) => <button key={option.key} type="button" className="apartment-filter-chip" aria-pressed={apartmentFilter === option.key} onClick={() => setApartmentFilter(option.key)}>
+          <span>{option.label}</span><span className="apartment-filter-count" aria-hidden="true">{option.count}</span>
+        </button>)}
+      </div>
     </div>
     <div className="grid accommodation-listing-grid">
-      {apartments.map((apartment) => {
+      {visibleApartments.map((apartment) => {
         const overview = apartment.overviewFacilities;
+        const available = apartment.availableStock > 0;
         return <article key={apartment.id} className="listing-card apartment-listing-card">
           <div role="button" tabIndex={0} className="apartment-photo-button" aria-label={`View ${apartment.name} details`} onClick={() => setSelected(apartment)} onKeyDown={(event) => { if (event.currentTarget === event.target && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setSelected(apartment); } }}>
             <ImageCarousel images={apartment.images.length ? apartment.images : apartment.image ? [apartment.image] : []} alt={apartment.name} />
           </div>
           <div className="listing-body">
             <div className="apartment-card-heading"><h3>{apartment.name}</h3><Badge tone="brand">{apartment.mode === "PRIVATE" ? "Private" : "Shared"}</Badge></div>
-            {apartment.genderRestriction !== "ANY" && <Badge tone="navy">{apartment.genderRestriction === "MALE" ? "Male only" : "Female only"}</Badge>}
-            {overview.length > 0 && <p className="listing-meta overview-amenities"><strong>Some amenities:</strong> {overview.map(expandAmenity).join(", ")}</p>}
+            <div className="apartment-card-tags">
+              {apartment.genderRestriction !== "ANY" && <Badge tone="navy">{apartment.genderRestriction === "MALE" ? "Male only" : "Female only"}</Badge>}
+              <span className={`apartment-availability ${available ? "is-available" : "is-sold-out"}`}><span aria-hidden="true" />{available ? `${apartment.availableStock} ${apartment.mode === "SHARED" ? "bedspaces" : "spaces"} available` : "Fully booked"}</span>
+            </div>
+            {overview.length > 0 && <ul className="listing-meta overview-amenities" aria-label="Selected amenities">{overview.slice(0, 3).map((amenity) => <li key={amenity}>{expandAmenity(amenity)}</li>)}{overview.length > 3 && <li className="amenity-more">+{overview.length - 3} more</li>}</ul>}
             {(apartment.bedTypes.length > 0 || apartment.bedSizes.length > 0 || apartment.bedSpecifications.length > 0) && <p className="listing-meta"><strong>{[...apartment.bedTypes, ...apartment.bedSpecifications.filter((spec) => /single|double|bunk/i.test(spec))].filter((v, i, a) => a.indexOf(v) === i).join(", ") || "Beds"}</strong>{apartment.bedSizes.length > 0 ? ` · ${apartment.bedSizes.join(", ")}` : apartment.bedSpecifications.filter((spec) => /\d+x\d+/i.test(spec)).join(", ")}</p>}
             {formatStayRange(apartment.checkInDate, apartment.checkOutDate) && <p className="stay-date-line">{formatStayRange(apartment.checkInDate, apartment.checkOutDate)}</p>}
-            <div className="apartment-card-bottom"><p className="listing-price"><strong>{formatNaira(apartment.defaultPriceMinor)}</strong><span className="price-unit">{apartment.pricingModel === "PER_PERSON" ? "per guest" : "per apartment"}</span></p><button type="button" className="btn secondary" onClick={() => setSelected(apartment)}>View details</button></div>
+            <div className="apartment-card-bottom"><p className="listing-price"><strong>{formatNaira(apartment.defaultPriceMinor)}</strong><span className="price-unit">{apartment.pricingModel === "PER_PERSON" ? "per guest for the stay" : "per apartment for the stay"}</span></p><button type="button" className="btn secondary" onClick={() => setSelected(apartment)}>View details</button></div>
           </div>
         </article>;
       })}
     </div>
+    {visibleApartments.length === 0 && <div className="apartment-filter-empty"><strong>No apartments match this filter.</strong><span>Try another stay type or view all apartments.</span><button type="button" className="btn secondary" onClick={() => setApartmentFilter("ALL")}>Show all stays</button></div>}
 
     <dialog ref={dialogRef} className={`apartment-detail-dialog${needsBedspaceSelection ? " has-bedspace-selection" : ""}${selected?.mode === "PRIVATE" ? " is-private-apartment" : ""}`} onCancel={(event) => { event.preventDefault(); setSelected(null); }}>
       {selected && <>
@@ -190,7 +216,7 @@ export function ApartmentBrowser({ apartments, lodgeName }: { apartments: Apartm
           <div className="apartment-detail-photo"><ImageCarousel images={selected.images.length ? selected.images : selected.image ? [selected.image] : []} alt={selected.name} /></div>
           <div className="apartment-detail-copy">
             <span className="eyebrow">{lodgeName}</span><h2>{selected.name}</h2>
-            <div className="badge-row"><Badge tone="brand">{selected.mode === "PRIVATE" ? "Private" : "Shared"}</Badge>{selected.genderRestriction !== "ANY" && <Badge>{selected.genderRestriction === "MALE" ? "Male only" : "Female only"}</Badge>}</div>
+            <div className="badge-row"><Badge tone="brand">{selected.mode === "PRIVATE" ? "Private" : "Shared"}</Badge>{selected.genderRestriction !== "ANY" && <Badge>{selected.genderRestriction === "MALE" ? "Male only" : "Female only"}</Badge>}<span className={`apartment-availability ${selected.availableStock > 0 ? "is-available" : "is-sold-out"}`}><span aria-hidden="true" />{selected.availableStock > 0 ? `${selected.availableStock} ${selected.mode === "SHARED" ? "bedspaces" : "spaces"} available` : "Fully booked"}</span></div>
             {formatStayRange(selected.checkInDate, selected.checkOutDate) && <p className="stay-date-line">{formatStayRange(selected.checkInDate, selected.checkOutDate)}</p>}
             {selected.bedTypes.length + selected.bedSizes.length > 0 && <section><h3>Beds</h3><p><strong>{selected.bedTypes.join(", ")}</strong>{selected.bedSizes.length > 0 ? ` · ${selected.bedSizes.join(", ")}` : ""}</p></section>}
             <section><h3>All amenities</h3>{selected.facilities.length ? <ul className="amenity-list">{selected.facilities.map((amenity) => <li key={amenity}>{expandAmenity(amenity)}</li>)}</ul> : <p>Contact the lodge for amenity details.</p>}</section>
