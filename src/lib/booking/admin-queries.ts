@@ -13,16 +13,16 @@ export async function getBookingsDashboard(actor: Actor, filters: BookingListFil
   const permittedLodges = [...actor.lodgeIds];
   const globallyScoped = actor.globalPermissions.has("booking.read");
   const canSeeFinancials = actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read");
+  const isSuperAdmin = actor.roleKeys.includes("super_admin");
   if (!globallyScoped) {
     if (!permittedLodges.length || (filters.lodgeId && !permittedLodges.includes(filters.lodgeId))) {
       return { rows: [], totals: { count: 0, amountMinor: 0, paid: 0, pending: 0 }, transactionCount: 0, page: 1, limit: 100 };
     }
     where.push(inArray(lodges.id, permittedLodges));
   }
-  if (canSeeFinancials && filters.status === "COMPLIMENTARY") where.push(eq(bookings.isComplimentary, true));
+  if (isSuperAdmin && filters.status === "COMPLIMENTARY") where.push(eq(bookings.isComplimentary, true));
   else if (canSeeFinancials && ["PENDING", "PAID", "FAILED", "REFUNDED", "CANCELLED"].includes(filters.status ?? "")) {
     where.push(eq(bookings.paymentStatus, filters.status as never));
-    if (filters.status === "PAID") where.push(eq(bookings.isComplimentary, false));
   }
   if (filters.lodgeId && globallyScoped) where.push(eq(lodges.id, filters.lodgeId));
   if (filters.from && !Number.isNaN(Date.parse(filters.from))) where.push(gte(bookings.createdAt, new Date(`${filters.from}T00:00:00`)));
@@ -42,6 +42,9 @@ export async function getBookingsDashboard(actor: Actor, filters: BookingListFil
       accommodationStatus: bookings.accommodationStatus,
       allocationStatus: bookings.allocationStatus,
       amountMinor: bookings.amountMinor,
+      defaultPriceMinor: accommodationCategories.defaultPriceMinor,
+      pricingModel: accommodationCategories.pricingModel,
+      occupantCount: bookings.occupantCount,
       currency: bookings.currency,
       createdAt: bookings.createdAt,
       categoryName: accommodationCategories.name,
@@ -57,7 +60,8 @@ export async function getBookingsDashboard(actor: Actor, filters: BookingListFil
     db.select({ count: count() }).from(paymentTransactions).innerJoin(bookings, eq(bookings.id, paymentTransactions.bookingId)).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).where(condition),
   ]);
   const safeTotals = totals[0] ?? { count: 0, amountMinor: 0, paid: 0, pending: 0 };
-  return { rows, totals: canSeeFinancials ? safeTotals : { ...safeTotals, amountMinor: 0, paid: 0, pending: 0 }, transactionCount: canSeeFinancials ? transactions[0]?.count ?? 0 : 0, page, limit };
+  const visibleRows = rows.map((row) => ({ ...row, amountMinor: row.isComplimentary && row.amountMinor === 0 ? row.defaultPriceMinor * (row.pricingModel === "PER_PERSON" ? row.occupantCount : 1) : row.amountMinor }));
+  return { rows: visibleRows, totals: canSeeFinancials ? safeTotals : { ...safeTotals, amountMinor: 0, paid: 0, pending: 0 }, transactionCount: canSeeFinancials ? transactions[0]?.count ?? 0 : 0, page, limit };
 }
 
 export async function getBookingDetail(actor: Actor, bookingId: string) {

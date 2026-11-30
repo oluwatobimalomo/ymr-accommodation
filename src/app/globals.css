@@ -3730,11 +3730,6 @@ h1, h2, h3 { font-family: var(--font-body); font-weight: 700; }
   .booking-print-area .ticket-occupants { padding: 8px 10px; }
   .booking-print-area .ticket-guest { min-height: 0; padding: 4px 6px; font-size: 7pt; }
   .ticket-next-step { display: none !important; }
-  body:has(.ticket-overlay) * { visibility: hidden !important; }
-  body:has(.ticket-overlay) > header, body:has(.ticket-overlay) > footer { display: none !important; }
-  .ticket-overlay, .ticket-overlay * { visibility: visible !important; }
-  .ticket-overlay { position: static !important; display: block !important; overflow: visible !important; padding: 0 !important; background: #fff !important; backdrop-filter: none !important; }
-  .booking-ticket { width: 100% !important; max-height: none !important; overflow: visible !important; margin: 0 !important; box-shadow: none !important; break-inside: avoid; }
 }
 
 /* Final admin layout overrides: fixed navigation, independently scrolling content. */
@@ -7297,4 +7292,156 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
 .report-period-fields .field { width: 100%; min-width: 0; }
 @media (max-width: 540px) {
   .report-period-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Complimentary reservations use a compact, grouped form rather than the
+   wide, single-column checkout treatment used by public bookings. */
+.admin-main form.complimentary-booking-form {
+  display: grid;
+  width: min(100%, 48rem);
+  gap: 14px;
+  align-content: start;
+}
+.complimentary-booking-form > :is(.stack, .room-search, .room-picker-heading, .empty-state, .room-pagination) { grid-column: 1 / -1; }
+.complimentary-booking-form > .field:not(.complimentary-reason-card) { grid-column: 1 / -1; }
+.complimentary-booking-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin: 0;
+  padding: 20px;
+  border-color: #dce7df;
+  background: linear-gradient(145deg, #fff 0%, #fbfdfb 100%);
+}
+.complimentary-booking-details > h2 { grid-column: 1 / -1; margin: 0; font-size: 1.25rem; }
+.admin-main .complimentary-booking-details > .field { width: 100%; max-width: none; margin: 0; gap: 5px; }
+.complimentary-booking-details .field > label,
+.complimentary-reason-card > label { color: #43564a; font-size: .84rem; font-weight: 650; }
+.complimentary-booking-details .field :is(input, select) {
+  min-height: 44px;
+  border-color: #d8e2da;
+  border-radius: 10px;
+  background: #fff;
+  font-size: .92rem;
+}
+.complimentary-booking-details input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #fff inset;
+  -webkit-text-fill-color: #202722;
+}
+.complimentary-reason-card {
+  display: grid;
+  width: 100%;
+  max-width: none;
+  gap: 7px;
+  margin: 0;
+  padding: 16px 18px;
+  border-color: #dce7df;
+  background: #fbfdfb;
+}
+.complimentary-reason-card textarea {
+  width: 100%;
+  min-height: 104px;
+  resize: vertical;
+  border-color: #d8e2da;
+  border-radius: 10px;
+  background: #fff;
+}
+.complimentary-booking-form > .booking-total {
+  width: 100%;
+  margin: 0;
+  padding: 15px 18px;
+  border-color: #e8e0d6;
+  border-radius: 14px;
+  background: #fffaf4;
+}
+.complimentary-booking-form > .btn {
+  width: fit-content;
+  min-height: 44px;
+  padding-inline: 18px;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .complimentary-booking-details { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+  .complimentary-booking-details > h2 { grid-column: auto; }
+  .complimentary-reason-card { padding: 14px; }
+  .complimentary-booking-form > .btn { width: 100%; white-space: normal; }
+}
+
+@media print {
+  body:has(.booking-ticket-print-copy) * { visibility: visible !important; }
+  body:has(.booking-ticket-print-copy) > *:not(.booking-ticket-print-copy) { display: none !important; }
+  body:has(.booking-ticket-print-copy) .booking-ticket-print-copy,
+  body:has(.booking-ticket-print-copy) .booking-ticket-print-copy * { visibility: visible !important; }
+  .booking-ticket-print-copy {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 180mm !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 auto !important;
+    padding: 12mm !important;
+    border: 1px solid #dfe7e2 !important;
+    border-top: 4px solid #17834d !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    color: #263b34 !important;
+    break-inside: avoid;
+  }
+  .booking-ticket-print-copy .ticket-screen-only { display: none !important; }
+}
+
+/* Keep the shared room chooser legible on narrow screens. */
+@media (max-width: 760px) {
+  .apartment-detail-dialog.has-bedspace-selection {
+    padding-top: 54px;
+  }
+  .apartment-detail-dialog.has-bedspace-selection .apartment-detail-layout {
+    height: calc(100% - 44px);
+  }
+  .apartment-detail-dialog.has-bedspace-selection .bedspace-room-list {
+    display: grid;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: 140px;
+    flex: 0 1 auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(52px, auto);
+    align-content: start;
+    gap: 6px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .apartment-detail-dialog.has-bedspace-selection .bedspace-room-option {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    min-height: 52px;
+    padding: 7px 9px;
+  }
+  .apartment-detail-dialog.has-bedspace-selection .bedspace-room-option strong {
+    white-space: normal;
+  }
+  .apartment-detail-dialog.has-bedspace-selection .bedspace-room-option > span {
+    display: block;
+    max-width: none;
+    overflow: visible;
+    font-size: .68rem;
+    line-height: 1.25;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .apartment-detail-dialog.has-bedspace-selection .bedspace-active-room > header {
+    align-items: flex-start;
+  }
+  .apartment-detail-dialog.has-bedspace-selection .bedspace-active-room > header p {
+    max-width: 100%;
+    line-height: 1.35;
+  }
+  .apartment-detail-dialog.has-bedspace-selection .bedspace-active-room .bedspace-seat-grid {
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  }
 }

@@ -104,7 +104,7 @@ export async function getDashboardStats(filters: { from?: string; to?: string } 
     .from(bookingOccupants)
     .where(sql`${bookingOccupants.unitId} is not null`),
 
-  db.select({ id: bookings.id, reference: bookings.reference, guestName: bookings.bookerName, lodgeName: lodges.name, categoryName: accommodationCategories.name, paymentStatus: bookings.paymentStatus, isComplimentary: bookings.isComplimentary, accommodationStatus: bookings.accommodationStatus, amountMinor: bookings.amountMinor, checkInDate: accommodationCategories.checkInDate, createdAt: bookings.createdAt })
+  db.select({ id: bookings.id, reference: bookings.reference, guestName: bookings.bookerName, lodgeName: lodges.name, categoryName: accommodationCategories.name, paymentStatus: bookings.paymentStatus, isComplimentary: bookings.isComplimentary, accommodationStatus: bookings.accommodationStatus, amountMinor: bookings.amountMinor, defaultPriceMinor: accommodationCategories.defaultPriceMinor, pricingModel: accommodationCategories.pricingModel, occupantCount: bookings.occupantCount, checkInDate: accommodationCategories.checkInDate, createdAt: bookings.createdAt })
     .from(bookings).innerJoin(accommodationCategories, sql`${accommodationCategories.id} = ${bookings.categoryId}`).innerJoin(lodges, sql`${lodges.id} = ${accommodationCategories.lodgeId}`)
     .where(bookingCondition).orderBy(sql`${bookings.createdAt} desc`).limit(8),
   comparisonRows,
@@ -132,7 +132,7 @@ export async function getDashboardStats(filters: { from?: string; to?: string } 
     bookings: bookingCounts!,
     comparison: comparisonRange ? { range: comparisonRange, bookings: comparisonResult[0] ?? { total: 0, paid: 0, pending: 0, paidAmountMinor: 0 } } : null,
     daily: dailyRows.reverse(),
-    recentBookings: recentRows,
+    recentBookings: recentRows.map((row) => ({ ...row, amountMinor: row.isComplimentary && row.amountMinor === 0 ? row.defaultPriceMinor * (row.pricingModel === "PER_PERSON" ? row.occupantCount : 1) : row.amountMinor })),
     privateUnitBookings: privateUnitBookings!.count,
   };
 }

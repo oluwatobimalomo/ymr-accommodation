@@ -192,7 +192,7 @@ export function BookingForm({
   const totalMinor = pricingModel === "PER_PERSON" ? priceMinor * occupantSlots.length : priceMinor;
 
   return (
-    <form method="post" action={action} className="stack">
+    <form method="post" action={action} className={`stack${complimentary ? " complimentary-booking-form" : ""}`}>
       <input type="hidden" name="categoryId" value={categoryId} />
       <input type="hidden" name="occupantCount" value={occupantSlots.length} />
       {entireRoomId && <input type="hidden" name="entireRoomId" value={entireRoomId} />}
@@ -284,7 +284,7 @@ export function BookingForm({
       )}
 
       {occupantSlots.length > 0 && (
-        <div className="card stack booking-details-card">
+        <div className={`card stack booking-details-card${complimentary ? " complimentary-booking-details" : ""}`}>
           <h2>Your details</h2>
           <div className="field">
             <label htmlFor="bookerName">Full name</label>
@@ -324,9 +324,9 @@ export function BookingForm({
         </div>
       )}
 
-      {occupantSlots.length === 1 && !isGiftBooking && <><input type="hidden" name="occupant_name_0" value={bookerName} /><input type="hidden" name="occupant_gender_0" value={mode === "SHARED" ? bookerGender : "UNSPECIFIED"} /><input type="hidden" name="occupant_phone_0" value={bookerPhone} /><input type="hidden" name="occupant_email_0" value={bookerEmail} /></>}
+      {occupantSlots.length === 1 && !isGiftBooking && <><input type="hidden" name="occupant_name_0" value={bookerName} /><input type="hidden" name="occupant_gender_0" value={mode === "SHARED" ? bookerGender : "UNSPECIFIED"} /><input type="hidden" name="occupant_phone_0" value={bookerPhone} /><input type="hidden" name="occupant_email_0" value={bookerEmail} />{occupantSlots[0]?.bedspaceId && <input type="hidden" name="occupant_bedspace_0" value={occupantSlots[0].bedspaceId} />}</>}
 
-      {complimentary && <div className="field"><label htmlFor="complimentaryReason">Reason for complimentary reservation</label><textarea id="complimentaryReason" name="reason" required minLength={5} maxLength={500} rows={3} placeholder="e.g. YMR Secretariat guest accommodation" /></div>}
+      {complimentary && <div className="card field complimentary-reason-card"><label htmlFor="complimentaryReason">Reason for complimentary reservation</label><textarea id="complimentaryReason" name="reason" required minLength={5} maxLength={500} rows={3} placeholder="e.g. YMR Secretariat guest accommodation" /></div>}
 
       <div className="booking-total" aria-live="polite">
         <span><strong>{activeCoupon ? "Total after discount" : occupantSlots.length ? (pricingModel === "PER_PERSON" ? "Estimated total" : "Accommodation total") : "Your total"}</strong><small>{occupantSlots.length ? (pricingModel === "PER_PERSON" ? `${occupantSlots.length} guest${occupantSlots.length === 1 ? "" : "s"} × ${formatNaira(priceMinor)} per person` : "For this accommodation") : "Select bedspaces to calculate your total."}{activeCoupon && <><br />{formatNaira(totalMinor)} subtotal · {activeCoupon.code} saves {formatNaira(activeCoupon.discountMinor)}</>}</small></span>

@@ -29,18 +29,44 @@ const stayText: Record<string, string> = { UNALLOCATED: "Awaiting allocation", A
 
 function BookingTicket({ ticket, onClose }: { ticket: Ticket; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const ticketContentRef = useRef<HTMLElement>(null);
   const firstName = ticket.guestName.split(" ")[0];
   const isPaid = ticket.paymentStatus === "PAID";
+  const paymentLabel = paymentText[ticket.paymentStatus] ?? ticket.paymentStatus;
   const title = isPaid ? `Your booking is confirmed, ${firstName}.` : ticket.paymentStatus === "PENDING" ? "Your reservation is on hold." : "Your booking details";
   const firstItem = ticket.items[0];
   const actualCheckIn = firstItem?.actualCheckInAt ? new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeStyle: "short" }).format(new Date(firstItem.actualCheckInAt)) : "";
   const actualCheckOut = firstItem?.actualCheckOutAt ? new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeStyle: "short" }).format(new Date(firstItem.actualCheckOutAt)) : "";
+  function printTicket() {
+    const source = ticketContentRef.current;
+    if (!source) return;
+    document.querySelector(".booking-ticket-print-copy")?.remove();
+    const printable = source.cloneNode(true) as HTMLElement;
+    printable.classList.add("booking-ticket-print-copy");
+    printable.querySelectorAll(".ticket-screen-only").forEach((element) => element.remove());
+    document.body.append(printable);
+    const dialog = dialogRef.current;
+    const reopenDialog = Boolean(dialog?.open);
+    if (reopenDialog) dialog?.close();
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      printable.remove();
+      window.removeEventListener("afterprint", cleanup);
+      if (reopenDialog && dialog?.isConnected && !dialog.open) dialog.showModal();
+    };
+    window.addEventListener("afterprint", cleanup, { once: true });
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      try { window.print(); } catch { cleanup(); }
+    }));
+  }
   useEffect(() => { const dialog = dialogRef.current; if (dialog && !dialog.open) dialog.showModal(); }, []);
   return (
     <dialog ref={dialogRef} className="ticket-overlay" aria-labelledby="ticket-heading" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="booking-ticket">
+      <section ref={ticketContentRef} className="booking-ticket">
         <button className="ticket-close ticket-screen-only" type="button" aria-label="Close ticket" onClick={onClose}>×</button>
-        <div className="ticket-brand"><img src="/ymr-mark.png" alt="" /><span><strong>YMR Accommodation</strong><small>Young Ministers Retreat · 2026</small></span><span className={`ticket-status${isPaid ? "" : ticket.paymentStatus === "PENDING" ? " is-pending" : " is-attention"}`}>{paymentText[ticket.paymentStatus] ?? ticket.paymentStatus}</span></div>
+        <div className="ticket-brand"><img src="/ymr-mark.png" alt="" /><span><strong>YMR Accommodation</strong><small>Young Ministers Retreat · 2026</small></span><span className={`ticket-status${isPaid ? "" : ticket.paymentStatus === "PENDING" ? " is-pending" : " is-attention"}`}>{paymentLabel}</span></div>
         <div className="ticket-title-row"><div><span className="eyebrow">Booking ticket</span><h2 id="ticket-heading">{title}</h2></div><span className={`ticket-check${isPaid ? "" : " is-pending"}`} aria-hidden="true">{isPaid ? "✓" : "•"}</span></div>
         <div className="ticket-reference"><span>Ticket ID</span><strong>{ticket.ticketId}</strong></div>
         <div className="ticket-details">

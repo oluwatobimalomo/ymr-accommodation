@@ -13,10 +13,9 @@ export async function getBookingReport(actor: Actor, filters: BookingReportFilte
   if (from) conditions.push(gte(bookings.createdAt, new Date(`${from}T00:00:00.000Z`)));
   if (to) { const until = new Date(`${to}T00:00:00.000Z`); until.setUTCDate(until.getUTCDate() + 1); conditions.push(lt(bookings.createdAt, until)); }
   if (filters.eventId && /^[0-9a-f-]{36}$/i.test(filters.eventId)) conditions.push(eq(bookings.eventId, filters.eventId));
-  if (filters.status === "COMPLIMENTARY") conditions.push(eq(bookings.isComplimentary, true));
+  if (actor.roleKeys.includes("super_admin") && filters.status === "COMPLIMENTARY") conditions.push(eq(bookings.isComplimentary, true));
   else if (["PENDING", "PAID", "FAILED", "REFUNDED", "CANCELLED"].includes(filters.status ?? "")) {
     conditions.push(eq(bookings.paymentStatus, filters.status as never));
-    if (filters.status === "PAID") conditions.push(eq(bookings.isComplimentary, false));
   }
   if (!actor.globalPermissions.has("reports.read")) {
     const allowed = [...actor.lodgeIds];
@@ -45,7 +44,7 @@ export async function getBookingReport(actor: Actor, filters: BookingReportFilte
   const comparisonPromise = comparisonRange
     ? db.select({ bookings: count(), paid: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false)`.mapWith(Number), paidAmountMinor: sum(sql`case when ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false then ${bookings.amountMinor} else 0 end`).mapWith(Number), guests: sum(bookings.occupantCount).mapWith(Number) }).from(bookings).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).where(and(...conditions.slice((from ? 1 : 0) + (to ? 1 : 0)), gte(bookings.createdAt, comparisonRange.start), lt(bookings.createdAt, comparisonRange.until))).then(([row]) => ({ from: comparisonRange!.from, to: comparisonRange!.to, bookings: Number(row?.bookings ?? 0), paid: Number(row?.paid ?? 0), paidAmountMinor: Number(row?.paidAmountMinor ?? 0), guests: Number(row?.guests ?? 0) }))
     : Promise.resolve(null);
-  const base = db.select({ id: bookings.id, reference: bookings.reference, createdAt: bookings.createdAt, eventId: bookings.eventId, eventName: events.name, lodgeId: lodges.id, lodgeName: lodges.name, categoryName: accommodationCategories.name, bookerName: bookings.bookerName, bookerPhone: bookings.bookerPhone, bookerEmail: bookings.bookerEmail, amountMinor: bookings.amountMinor, currency: bookings.currency, paymentStatus: bookings.paymentStatus, isComplimentary: bookings.isComplimentary, accommodationStatus: bookings.accommodationStatus, allocationStatus: bookings.allocationStatus, occupantCount: bookings.occupantCount })
+  const base = db.select({ id: bookings.id, reference: bookings.reference, createdAt: bookings.createdAt, eventId: bookings.eventId, eventName: events.name, lodgeId: lodges.id, lodgeName: lodges.name, categoryName: accommodationCategories.name, bookerName: bookings.bookerName, bookerPhone: bookings.bookerPhone, bookerEmail: bookings.bookerEmail, amountMinor: bookings.amountMinor, defaultPriceMinor: accommodationCategories.defaultPriceMinor, pricingModel: accommodationCategories.pricingModel, currency: bookings.currency, paymentStatus: bookings.paymentStatus, isComplimentary: bookings.isComplimentary, accommodationStatus: bookings.accommodationStatus, allocationStatus: bookings.allocationStatus, occupantCount: bookings.occupantCount })
     .from(bookings).innerJoin(events, eq(events.id, bookings.eventId)).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId));
   const [eventRows, rows, [aggregate], daily, comparison] = await Promise.all([
     db.select({ id: events.id, name: events.name }).from(events).orderBy(desc(events.year)),
@@ -55,7 +54,8 @@ export async function getBookingReport(actor: Actor, filters: BookingReportFilte
     comparisonPromise,
   ]);
   const totalRows = Number(aggregate?.bookings ?? 0);
-  return { events: eventRows, rows, page, pageSize, totalRows, daily: daily.reverse(), comparison, summary: { bookings: totalRows, paid: Number(aggregate?.paid ?? 0), pending: Number(aggregate?.pending ?? 0), cancelled: Number(aggregate?.cancelled ?? 0), paidAmountMinor: Number(aggregate?.paidAmountMinor ?? 0), guests: Number(aggregate?.guests ?? 0) } };
+  const visibleRows = rows.map((row) => ({ ...row, amountMinor: row.isComplimentary && row.amountMinor === 0 ? row.defaultPriceMinor * (row.pricingModel === "PER_PERSON" ? row.occupantCount : 1) : row.amountMinor }));
+  return { events: eventRows, rows: visibleRows, page, pageSize, totalRows, daily: daily.reverse(), comparison, summary: { bookings: totalRows, paid: Number(aggregate?.paid ?? 0), pending: Number(aggregate?.pending ?? 0), cancelled: Number(aggregate?.cancelled ?? 0), paidAmountMinor: Number(aggregate?.paidAmountMinor ?? 0), guests: Number(aggregate?.guests ?? 0) } };
 }
 
 export function csvCell(value: string | number | Date | null | undefined) {

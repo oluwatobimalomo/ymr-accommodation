@@ -4,6 +4,7 @@ import {
   accommodationCategories,
   accommodationUnits,
   bookingOccupants,
+  bookingOrders,
   bookings,
   privateUnitAllocations,
   inventoryHolds,
@@ -403,11 +404,23 @@ export async function getApartmentOrders(actor: Actor, unitId: string) {
   const db = getDb();
   const [unit] = await db.select({ categoryId: accommodationUnits.categoryId }).from(accommodationUnits).where(eq(accommodationUnits.id, unitId)).limit(1);
   if (!unit) return null;
-  const [category] = await db.select({ lodgeId: accommodationCategories.lodgeId }).from(accommodationCategories).where(eq(accommodationCategories.id, unit.categoryId)).limit(1);
+  const [category] = await db.select({ lodgeId: accommodationCategories.lodgeId, defaultPriceMinor: accommodationCategories.defaultPriceMinor, pricingModel: accommodationCategories.pricingModel }).from(accommodationCategories).where(eq(accommodationCategories.id, unit.categoryId)).limit(1);
   if (!category) return null;
   authorize(actor, "booking.read", { lodgeId: category.lodgeId });
-  return db.select({ reference: bookings.reference, name: bookings.bookerName, phone: bookings.bookerPhone, email: bookings.bookerEmail, quantity: bookings.occupantCount, amountMinor: bookings.amountMinor, paymentStatus: bookings.paymentStatus, stayStatus: bookings.accommodationStatus, createdAt: bookings.createdAt })
-    .from(bookings).where(eq(bookings.categoryId, unit.categoryId)).orderBy(sql`${bookings.createdAt} desc`);
+  const rows = await db.select({ reference: bookings.reference, checkoutOrderId: bookings.checkoutOrderId, name: bookings.bookerName, phone: bookings.bookerPhone, email: bookings.bookerEmail, quantity: bookings.occupantCount, amountMinor: bookings.amountMinor, isComplimentary: bookings.isComplimentary, paymentStatus: bookings.paymentStatus, stayStatus: bookings.accommodationStatus, createdAt: bookings.createdAt, orderSubtotalMinor: bookingOrders.subtotalMinor })
+    .from(bookings).leftJoin(bookingOrders, eq(bookingOrders.id, bookings.checkoutOrderId)).where(eq(bookings.categoryId, unit.categoryId)).orderBy(sql`${bookings.createdAt} desc`);
+  const orderIds = [...new Set(rows.map((row) => row.checkoutOrderId).filter((id): id is string => Boolean(id)))];
+  const orderBookings = orderIds.length ? await db.select({ checkoutOrderId: bookings.checkoutOrderId }).from(bookings).where(inArray(bookings.checkoutOrderId, orderIds)) : [];
+  const orderCounts = new Map<string, number>();
+  for (const row of orderBookings) if (row.checkoutOrderId) orderCounts.set(row.checkoutOrderId, (orderCounts.get(row.checkoutOrderId) ?? 0) + 1);
+  return rows.map(({ isComplimentary, ...row }) => ({
+    ...row,
+    amountMinor: isComplimentary && row.amountMinor === 0
+      ? row.checkoutOrderId && orderCounts.get(row.checkoutOrderId) === 1 && row.orderSubtotalMinor
+        ? row.orderSubtotalMinor
+        : category.defaultPriceMinor * (category.pricingModel === "PER_PERSON" ? row.quantity : 1)
+      : row.amountMinor,
+  }));
 }
 
 export interface UpdateApartmentInput {

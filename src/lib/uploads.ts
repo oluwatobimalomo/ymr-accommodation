@@ -1,3 +1,5 @@
+import sharp from "sharp";
+
 /**
  * Images are stored as base64 data URIs directly in the database (the
  * `images` text[] column already on lodges/units) rather than in object
@@ -8,8 +10,9 @@
  * a real production launch with a meaningful photo library, this should
  * move to real object storage (S3/Cloudflare R2) per the brief's section 41.
  */
-const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024; // 1.5MB per image, keeps DB rows and page weight sane
+const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024; // 1.5MB after client-side preparation; keeps request size bounded
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const MAX_IMAGE_DIMENSION = 1600;
 
 export class InvalidImageError extends Error {}
 
@@ -23,8 +26,24 @@ export async function filesToDataUris(files: File[]): Promise<string[]> {
     if (file.size > MAX_IMAGE_BYTES) {
       throw new InvalidImageError(`"${file.name}" is too large. Please use images under 1.5MB.`);
     }
-    const buffer = Buffer.from(await file.arrayBuffer());
-    uris.push(`data:${file.type};base64,${buffer.toString("base64")}`);
+    const source = Buffer.from(await file.arrayBuffer());
+    try {
+      // Browser resizing keeps normal uploads quick, while this server-side
+      // pass guarantees direct/API uploads receive the same size and format.
+      const metadata = await sharp(source, { animated: true, limitInputPixels: 40_000_000 }).metadata();
+      const optimized = await sharp(source, { animated: true, limitInputPixels: 40_000_000 })
+        .rotate()
+        .resize({ width: MAX_IMAGE_DIMENSION, height: MAX_IMAGE_DIMENSION, fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 80, effort: 4 })
+        .toBuffer();
+      const exceedsDimensions = (metadata.width ?? 0) > MAX_IMAGE_DIMENSION || (metadata.height ?? 0) > MAX_IMAGE_DIMENSION;
+      const useWebp = optimized.length < source.length || exceedsDimensions;
+      const image = useWebp ? optimized : source;
+      const contentType = useWebp ? "image/webp" : file.type;
+      uris.push(`data:${contentType};base64,${image.toString("base64")}`);
+    } catch {
+      throw new InvalidImageError(`"${file.name}" could not be processed as an image. Please choose a valid JPEG, PNG, WEBP or GIF.`);
+    }
   }
   return uris;
 }

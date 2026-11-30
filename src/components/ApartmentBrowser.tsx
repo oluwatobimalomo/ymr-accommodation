@@ -238,6 +238,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
             {sameNameCount(apartment) > 1 && <p className="apartment-listing-identity">Option {sameNamePosition(apartment)} of {sameNameCount(apartment)} · Compare amenities, dates and availability below.</p>}
             <div className="apartment-card-tags">
               {apartment.genderRestriction !== "ANY" && <Badge tone="navy">{apartment.genderRestriction === "MALE" ? "Male only" : "Female only"}</Badge>}
+              {sharedCapacityLabel(apartment) && <Badge>{sharedCapacityLabel(apartment)}</Badge>}
               <span className={`apartment-availability ${available ? "is-available" : "is-sold-out"}`}><span aria-hidden="true" />{availabilityLabel(apartment.availableStock, apartment.mode)}</span>
             </div>
             {overview.length > 0 && <ul className="listing-meta overview-amenities" aria-label="Selected amenities">{overview.slice(0, 3).map((amenity) => <li key={amenity}>{expandAmenity(amenity)}</li>)}{overview.length > 3 && <li className="amenity-more">+{overview.length - 3} more</li>}</ul>}
@@ -326,6 +327,29 @@ function formatBedSummary(types: string[], sizes: string[]) {
   return types.map((type, index) => sizes[index] ? `${type} (${sizes[index]})` : type).join(" & ");
 }
 
+function occupantLabel(count: number) {
+  return `${count} ${count === 1 ? "Occupant" : "Occupants"}`;
+}
+
+function sharedCapacityLabel(apartment: ApartmentListing) {
+  if (apartment.mode !== "SHARED") return "";
+  const capacityByRoom = new Map<string, number>();
+  for (const option of apartment.bedspaceOptions) {
+    if (option.status !== "RETIRED") capacityByRoom.set(option.roomName, (capacityByRoom.get(option.roomName) ?? 0) + 1);
+  }
+  const capacities = [...new Set(capacityByRoom.values())].sort((a, b) => a - b);
+  if (!capacities.length) return "";
+  const capacity = capacities.length === 1 ? occupantLabel(capacities[0]!) : `${capacities[0]}–${capacities[capacities.length - 1]} Occupants`;
+  return `${capacity} per room`;
+}
+
+function roomCapacityLabel(capacity: number, available: number, selected: number) {
+  const remaining = Math.max(0, available - selected);
+  if (remaining === 0) return "Full";
+  if (remaining === capacity && selected === 0) return occupantLabel(capacity);
+  return `+${remaining} ${remaining === 1 ? "Occupant" : "Occupants"} remaining`;
+}
+
 type BedspaceOption = ApartmentListing["bedspaceOptions"][number];
 function BedspaceSeatMap({ options, selectedIds, onToggle }: { options: BedspaceOption[]; selectedIds: string[]; onToggle: (id: string) => void }) {
   const [roomPage, setRoomPage] = useState(0);
@@ -375,18 +399,19 @@ function BedspaceSeatMap({ options, selectedIds, onToggle }: { options: Bedspace
           const roomOptions = options.filter((option) => option.roomName === roomName);
           const available = availableByRoom.get(roomName) ?? 0;
           const selectedInRoom = roomOptions.filter((option) => selectedIds.includes(option.id)).length;
-          return <button className={`bedspace-room-option${displayedRoom === roomName ? " is-active" : ""}`} key={roomName} type="button" aria-pressed={displayedRoom === roomName} onClick={() => setActiveRoom(roomName)}><strong>{roomName}</strong><span>{available}/{roomOptions.length} available{selectedInRoom > 0 ? ` · ${selectedInRoom} selected` : ""}</span></button>;
+          const capacity = roomOptions.filter((option) => option.status !== "RETIRED").length;
+          return <button className={`bedspace-room-option${displayedRoom === roomName ? " is-active" : ""}`} key={roomName} type="button" aria-pressed={displayedRoom === roomName} onClick={() => setActiveRoom(roomName)}><strong>{roomName}</strong><span>{roomCapacityLabel(capacity, available, selectedInRoom)}</span></button>;
           })}</div>
           {visibleRoomNames.length > roomsPerPage && <nav className="bedspace-room-pagination" aria-label="Room pages"><span>Showing {firstRoomNumber}–{lastRoomNumber} of {visibleRoomNames.length} rooms</span><div><button type="button" disabled={currentRoomPage === 0} onClick={() => { const page = Math.max(0, currentRoomPage - 1); setRoomPage(page); setActiveRoom(visibleRoomNames[page * roomsPerPage] ?? activeRoom); }}>Previous</button><span>Page {currentRoomPage + 1} of {pageCount}</span><button type="button" disabled={currentRoomPage >= pageCount - 1} onClick={() => { const page = Math.min(pageCount - 1, currentRoomPage + 1); setRoomPage(page); setActiveRoom(visibleRoomNames[page * roomsPerPage] ?? activeRoom); }}>Next</button></div></nav>}
         </>}
       </div>
       {displayedRoom ? <section className="bedspace-active-room" aria-label={`${displayedRoom} bedspaces`}>
-        <header><div><h3>{displayedRoom}</h3><p>{availableCount} of {activeRoomOptions.length} bedspaces available</p></div>{selectedCount > 0 && <span>{selectedCount} selected</span>}</header>
+        <header><div><h3>{displayedRoom}</h3><p>{roomCapacityLabel(activeRoomOptions.filter((option) => option.status !== "RETIRED").length, availableCount, selectedCount)}</p></div>{selectedCount > 0 && <span>{selectedCount} selected</span>}</header>
         <div className="bedspace-seat-grid">{activeRoomOptions.map((option) => {
     const isAvailable = option.status === "AVAILABLE";
     const isSelected = selectedIds.includes(option.id);
     const stateText = option.status === "HELD" ? "On hold" : option.status === "OCCUPIED" ? "Occupied" : isAvailable ? "Available" : "Unavailable";
-    return <button key={option.id} type="button" className={`bedspace-seat${isSelected ? " is-selected" : ""}${!isAvailable ? " is-unavailable" : ""}`} disabled={!isAvailable} aria-pressed={isSelected} onClick={() => onToggle(option.id)}><strong>BDS {option.letter}</strong><span>{stateText}</span></button>;
+    return <button key={option.id} type="button" className={`bedspace-seat${isSelected ? " is-selected" : ""}${!isAvailable ? " is-unavailable" : ""}`} disabled={!isAvailable} aria-pressed={isSelected} onClick={() => onToggle(option.id)}><strong>BDS {option.letter}</strong><span>{isSelected ? "Selected" : stateText}</span></button>;
         })}</div>
       </section> : <p className="empty-state">No rooms match your search or filter.</p>}
     </div>

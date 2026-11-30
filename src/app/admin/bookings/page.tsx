@@ -29,6 +29,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   const params = await searchParams;
   const [data, lodges] = await Promise.all([getBookingsDashboard(actor, params), listLodges(actor)]);
   const canSeeFinancials = actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read");
+  const isSuperAdmin = actor.roleKeys.includes("super_admin");
   const { rows, totals, transactionCount, page, limit } = data;
   const operationTimestamps = await getBookingOperationTimestamps(rows.map((booking) => booking.id));
   const query = new URLSearchParams();
@@ -55,7 +56,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
       </section>}
       <form method="get" className="directory-tools booking-filters" aria-label="Filter bookings">
         <div className="admin-filter-heading"><div><span className="eyebrow">Refine results</span><strong>Booking filters</strong></div><span>Results update when a filter changes</span></div>
-        {canSeeFinancials && <label className="directory-sort"><span>Payment status</span><AutoSubmitSelect name="status" defaultValue={params.status ?? ""} options={[{ value: "", label: "All statuses" }, { value: "PAID", label: "Successful · Paid" }, { value: "COMPLIMENTARY", label: "Complimentary" }, { value: "PENDING", label: "Pending" }, { value: "FAILED", label: "Failed" }, { value: "CANCELLED", label: "Cancelled · Abandoned" }, { value: "REFUNDED", label: "Refunded" }]} /></label>}
+        {canSeeFinancials && <label className="directory-sort"><span>Payment status</span><AutoSubmitSelect name="status" defaultValue={params.status ?? ""} options={[{ value: "", label: "All statuses" }, { value: "PAID", label: "Successful · Paid" }, ...(isSuperAdmin ? [{ value: "COMPLIMENTARY", label: "Complimentary" }] : []), { value: "PENDING", label: "Pending" }, { value: "FAILED", label: "Failed" }, { value: "CANCELLED", label: "Cancelled · Abandoned" }, { value: "REFUNDED", label: "Refunded" }]} /></label>}
         <label className="directory-sort"><span>Lodge</span><AutoSubmitSelect name="lodgeId" defaultValue={params.lodgeId ?? ""} options={[{ value: "", label: "All lodges" }, ...lodges.map((lodge) => ({ value: lodge.id, label: lodge.name }))]} /></label>
         <label className="support-date-filter"><span>From</span><AutoSubmitDate name="from" defaultValue={params.from} /></label>
         <label className="support-date-filter"><span>To</span><AutoSubmitDate name="to" defaultValue={params.to} /></label>
@@ -75,7 +76,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
               <td data-label="Booker">{booking.bookerName}</td>
               <td data-label="Lodge / Apartment">{booking.lodgeName}<small>{booking.categoryName}</small></td>
               {canSeeFinancials && <><td className="table-cell-nowrap" data-label="Amount">{formatNaira(booking.amountMinor)}</td>
-              <td data-label="Payment"><span className={`status-pill status-${booking.paymentStatus.toLowerCase()}`}>{booking.isComplimentary ? "Complimentary" : PAYMENT_LABEL[booking.paymentStatus]}</span></td></>}
+              <td data-label="Payment"><span className={`status-pill status-${booking.paymentStatus.toLowerCase()}`}>{isSuperAdmin && booking.isComplimentary ? "Complimentary" : PAYMENT_LABEL[booking.paymentStatus]}</span></td></>}
               <td className="table-cell-nowrap" data-label="Accommodation">{booking.accommodationStatus.replace(/_/g, " ")}</td>
               <td className="table-cell-nowrap" data-label="Booked">{booking.createdAt.toLocaleDateString()}</td>
               <td data-label="Status">{booking.accommodationStatus === "CHECKED_IN" ? (

@@ -243,7 +243,7 @@ export async function getBookingByReference(reference: string) {
     const categoryIds = [...new Set(orderBookings.map((booking) => booking.categoryId))];
     const [occupants, stays, operationTimestamps] = await Promise.all([
       db.select().from(bookingOccupants).where(inArray(bookingOccupants.bookingId, bookingIds)),
-      db.select({ categoryId: accommodationCategories.id, categoryName: accommodationCategories.name, lodgeName: lodges.name, coordinatorName: lodges.contactName, coordinatorPhone: lodges.contactPhone, checkInDate: accommodationCategories.checkInDate, checkOutDate: accommodationCategories.checkOutDate })
+      db.select({ categoryId: accommodationCategories.id, categoryName: accommodationCategories.name, lodgeName: lodges.name, coordinatorName: lodges.contactName, coordinatorPhone: lodges.contactPhone, checkInDate: accommodationCategories.checkInDate, checkOutDate: accommodationCategories.checkOutDate, defaultPriceMinor: accommodationCategories.defaultPriceMinor, pricingModel: accommodationCategories.pricingModel })
         .from(accommodationCategories).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).where(inArray(accommodationCategories.id, categoryIds)),
       getGuestOperationTimestamps(operatedBookingIds),
     ]);
@@ -258,7 +258,8 @@ export async function getBookingByReference(reference: string) {
       const stay = stays.find((candidate) => candidate.categoryId === itemBooking.categoryId);
       const itemOccupants = occupants.filter((occupant) => occupant.bookingId === itemBooking.id);
       const timestamps = operationTimestamps.get(itemBooking.id);
-      return { reference: itemBooking.reference, lodgeName: stay?.lodgeName ?? "Accommodation", apartmentName: stay?.categoryName ?? "Assigned accommodation", amountMinor: itemBooking.amountMinor, checkInDate: stay?.checkInDate ?? null, checkOutDate: stay?.checkOutDate ?? null, accommodationStatus: itemBooking.accommodationStatus, actualCheckInAt: timestamps?.checkedInAt?.toISOString() ?? null, actualCheckOutAt: timestamps?.checkedOutAt?.toISOString() ?? null, coordinatorName: coordinatorValue(stay?.coordinatorName, stay?.lodgeName), coordinatorPhone: coordinatorValue(stay?.coordinatorPhone, stay?.lodgeName), occupants: itemOccupants.map((occupant) => ({ name: occupant.name, gender: occupant.gender, allocation: bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId) ? `BDS ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.letter} · ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.roomName}` : "" })), sequence: index + 1 };
+      const bookingValueMinor = stay?.pricingModel === "PER_PERSON" ? (stay.defaultPriceMinor ?? 0) * itemBooking.occupantCount : stay?.defaultPriceMinor ?? 0;
+      return { reference: itemBooking.reference, lodgeName: stay?.lodgeName ?? "Accommodation", apartmentName: stay?.categoryName ?? "Assigned accommodation", amountMinor: itemBooking.amountMinor || (order.isComplimentary ? bookingValueMinor : 0), checkInDate: stay?.checkInDate ?? null, checkOutDate: stay?.checkOutDate ?? null, accommodationStatus: itemBooking.accommodationStatus, actualCheckInAt: timestamps?.checkedInAt?.toISOString() ?? null, actualCheckOutAt: timestamps?.checkedOutAt?.toISOString() ?? null, coordinatorName: coordinatorValue(stay?.coordinatorName, stay?.lodgeName), coordinatorPhone: coordinatorValue(stay?.coordinatorPhone, stay?.lodgeName), occupants: itemOccupants.map((occupant) => ({ name: occupant.name, gender: occupant.gender, allocation: bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId) ? `BDS ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.letter} · ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.roomName}` : "" })), sequence: index + 1 };
     });
     return {
       booking: {
@@ -268,6 +269,7 @@ export async function getBookingByReference(reference: string) {
         bookerPhone: order.bookerPhone,
         bookerEmail: order.bookerEmail,
         amountMinor: order.amountMinor,
+        bookingValueMinor: order.isComplimentary ? order.subtotalMinor : order.amountMinor,
         discountMinor: order.discountMinor,
         couponCode: order.couponCode,
         currency: order.currency,
@@ -302,6 +304,8 @@ export async function getBookingByReference(reference: string) {
       coordinatorPhone: lodges.contactPhone,
       checkInDate: accommodationCategories.checkInDate,
       checkOutDate: accommodationCategories.checkOutDate,
+      defaultPriceMinor: accommodationCategories.defaultPriceMinor,
+      pricingModel: accommodationCategories.pricingModel,
     })
       .from(accommodationCategories)
       .innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId))
@@ -312,9 +316,11 @@ export async function getBookingByReference(reference: string) {
   const bedspaceIds = occupants.map((occupant) => occupant.bedspaceId).filter((id): id is string => id !== null);
   const bedspaceLabels = bedspaceIds.length ? await db.select({ id: bedspaces.id, letter: bedspaces.letter, roomName: rooms.name }).from(bedspaces).innerJoin(rooms, eq(rooms.id, bedspaces.roomId)).where(inArray(bedspaces.id, bedspaceIds)) : [];
   const timestamps = operationTimestamps.get(booking.id);
-  const item = { reference: booking.reference, lodgeName: stay?.lodgeName ?? "Accommodation", apartmentName: stay?.categoryName ?? "Assigned accommodation", amountMinor: booking.amountMinor, checkInDate: stay?.checkInDate ?? null, checkOutDate: stay?.checkOutDate ?? null, accommodationStatus: booking.accommodationStatus, actualCheckInAt: timestamps?.checkedInAt?.toISOString() ?? null, actualCheckOutAt: timestamps?.checkedOutAt?.toISOString() ?? null, coordinatorName: coordinatorValue(stay?.coordinatorName, stay?.lodgeName), coordinatorPhone: coordinatorValue(stay?.coordinatorPhone, stay?.lodgeName), occupants: occupants.map((occupant) => ({ name: occupant.name, gender: occupant.gender, allocation: bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId) ? `BDS ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.letter} · ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.roomName}` : "" })), sequence: 1 };
+  const bookingValueMinor = stay?.pricingModel === "PER_PERSON" ? (stay.defaultPriceMinor ?? 0) * booking.occupantCount : stay?.defaultPriceMinor ?? 0;
+  const item = { reference: booking.reference, lodgeName: stay?.lodgeName ?? "Accommodation", apartmentName: stay?.categoryName ?? "Assigned accommodation", amountMinor: booking.amountMinor || (booking.isComplimentary ? bookingValueMinor : 0), checkInDate: stay?.checkInDate ?? null, checkOutDate: stay?.checkOutDate ?? null, accommodationStatus: booking.accommodationStatus, actualCheckInAt: timestamps?.checkedInAt?.toISOString() ?? null, actualCheckOutAt: timestamps?.checkedOutAt?.toISOString() ?? null, coordinatorName: coordinatorValue(stay?.coordinatorName, stay?.lodgeName), coordinatorPhone: coordinatorValue(stay?.coordinatorPhone, stay?.lodgeName), occupants: occupants.map((occupant) => ({ name: occupant.name, gender: occupant.gender, allocation: bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId) ? `BDS ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.letter} · ${bedspaceLabels.find((bedspace) => bedspace.id === occupant.bedspaceId)!.roomName}` : "" })), sequence: 1 };
   return {
     booking,
+    bookingValueMinor: booking.isComplimentary ? booking.amountMinor || bookingValueMinor : booking.amountMinor,
     isComplimentary: booking.isComplimentary,
     occupants,
     items: [item],

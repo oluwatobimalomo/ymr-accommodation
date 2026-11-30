@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       coordinatorName: result.coordinatorName,
       coordinatorPhone: result.coordinatorPhone,
       apartmentName: result.categoryName ?? "",
-      amountMinor: result.booking.amountMinor,
+      amountMinor: result.isComplimentary ? result.bookingValueMinor : result.booking.amountMinor,
       paymentStatus: result.booking.paymentStatus,
       accommodationStatus: result.booking.accommodationStatus,
       createdAt: result.booking.createdAt.toISOString(),

@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 
 type Order = { reference: string; name: string; phone: string; email: string; quantity: number; amountMinor: number; paymentStatus: string; stayStatus: string; createdAt: string };
-const columns = ["Reference", "Order Date", "Customer Name", "Phone Number", "Email Address", "Qty", "Amount Paid", "Order Status"] as const;
+const columns = ["Reference", "Order Date", "Customer Name", "Phone Number", "Email Address", "Qty", "Booking Amount", "Order Status"] as const;
 type Column = typeof columns[number];
-const values = (order: Order): Record<Column, string> => ({ Reference: order.reference, "Order Date": new Date(order.createdAt).toLocaleString(), "Customer Name": order.name, "Phone Number": order.phone, "Email Address": order.email, Qty: String(order.quantity), "Amount Paid": (order.amountMinor / 100).toFixed(2), "Order Status": order.paymentStatus });
+const values = (order: Order): Record<Column, string> => ({ Reference: order.reference, "Order Date": new Date(order.createdAt).toLocaleString(), "Customer Name": order.name, "Phone Number": order.phone, "Email Address": order.email, Qty: String(order.quantity), "Booking Amount": (order.amountMinor / 100).toFixed(2), "Order Status": order.paymentStatus });
 
 export function ApartmentOrdersTable({ orders }: { orders: Order[] }) {
   const [from, setFrom] = useState("");
@@ -19,7 +19,7 @@ export function ApartmentOrdersTable({ orders }: { orders: Order[] }) {
     return (!from || date >= from) && (!to || date <= to) && (!status || o.paymentStatus === status);
   }).sort((a, b) => {
     const x = values(a)[sort], y = values(b)[sort];
-    const cmp = sort === "Order Date" ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() : sort === "Qty" || sort === "Amount Paid" ? Number(x) - Number(y) : x.localeCompare(y);
+    const cmp = sort === "Order Date" ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() : sort === "Qty" || sort === "Booking Amount" ? Number(x) - Number(y) : x.localeCompare(y);
     return ascending ? cmp : -cmp;
   }), [orders, from, to, status, sort, ascending]);
   function toggleSort(column: Column) { if (column === sort) setAscending(!ascending); else { setSort(column); setAscending(true); } }

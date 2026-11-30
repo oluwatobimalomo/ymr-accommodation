@@ -155,7 +155,9 @@ async function createBookingOrderInternal(
       items: details.map(({ category, item }) => ({ categoryId: category.id, subtotalMinor: category.pricingModel === "PER_PERSON" ? category.defaultPriceMinor * item.occupants.length : category.defaultPriceMinor })),
     }) : null;
     const discountMinor = coupon?.discountMinor ?? 0;
-    const amountMinor = complimentary ? 0 : subtotalMinor - discountMinor;
+    // Complimentary bookings skip checkout, but retain the real accommodation
+    // value so tickets, emails, and booking lists agree on the quoted price.
+    const amountMinor = complimentary ? subtotalMinor : subtotalMinor - discountMinor;
     if (!complimentary && amountMinor <= 0) throw new Error("The discount cannot cover the entire booking total. Choose a smaller fixed discount.");
     const reference = await nextBookingReference(tx, first.event.id, first.lodge.name);
     const [order] = await tx.insert(bookingOrders).values({
@@ -200,7 +202,7 @@ async function createBookingOrderInternal(
         bookerName: input.bookerName,
         bookerPhone: input.bookerPhone,
         bookerEmail: input.bookerEmail,
-      }, order.id, index === 0 ? reference : undefined, { amountMinor: complimentary ? 0 : itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null, allowZero: Boolean(complimentary), isComplimentary: Boolean(complimentary) }));
+      }, order.id, index === 0 ? reference : undefined, { amountMinor: complimentary ? itemSubtotal : itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null, allowZero: Boolean(complimentary), isComplimentary: Boolean(complimentary) }));
     }
     if (complimentary) {
       const bookingIds = created.map((booking) => booking.bookingId);
@@ -211,7 +213,7 @@ async function createBookingOrderInternal(
         bookerName: order.bookerName, amountMinor: order.subtotalMinor, isComplimentary: true, bookingIds,
       });
       await recordAudit(tx, { actor: complimentary.actor, action: "booking.complimentary_created", entityType: "booking_order", entityId: order.id,
-        after: { reference: order.reference, amountMinor: 0, subtotalMinor, bookingIds }, reason: complimentary.reason });
+        after: { reference: order.reference, amountMinor, subtotalMinor, bookingIds }, reason: complimentary.reason });
     }
     return { reference, amountMinor, currency: first.event.currency, bookings: created };
   });
