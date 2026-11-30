@@ -75,11 +75,19 @@ body {
 }
 
 .admin-sidebar {
-  background: linear-gradient(180deg, var(--color-forest) 0%, #1a443a 58%, #183d36 100%);
+  border-inline-end: 1px solid var(--color-border-subtle);
+  background: #f7f8f7;
+  color: var(--color-ink);
 }
 
+.admin-nav a { color: #303a34; }
+.admin-nav a:hover,
+.admin-nav a:focus-visible { background: #e9edeb; color: #202924; }
+.admin-nav a[aria-current="page"] { background: #fff0e3; color: #63370f; }
+.admin-nav a svg { color: #58645d; }
+.admin-nav a[aria-current="page"] svg { color: #a84e0b; }
 .admin-nav a[aria-current="page"] {
-  box-shadow: inset 3px 0 var(--color-brand);
+  box-shadow: inset 3px 0 #e87516;
 }
 
 .admin-main .admin-page-heading h1,

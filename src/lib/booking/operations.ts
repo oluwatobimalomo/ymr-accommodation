@@ -63,6 +63,7 @@ export async function getOperationsOverview(actor: Actor, filters: { q?: string;
     checkInDate: accommodationCategories.checkInDate,
     checkOutDate: accommodationCategories.checkOutDate,
     keyLabel: keyCustody.keyLabel,
+    hasIssuedKeys: sql<boolean>`exists (select 1 from ${keyCustody} active_key inner join ${bookingOccupants} key_occupant on key_occupant.id = active_key.occupant_id where key_occupant.booking_id = ${bookings.id} and active_key.status = 'ISSUED')`,
   }).from(bookingOccupants)
     .innerJoin(bookings, eq(bookings.id, bookingOccupants.bookingId))
     .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))

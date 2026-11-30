@@ -11,7 +11,7 @@ export const metadata = { title: "FAQ" };
 export default function FaqPage() {
   return (
     <div className="stack faq-page">
-      <header className="admin-page-heading"><div><span className="eyebrow">Guest help</span><h3>Frequently asked questions</h3><p>Quick answers for accommodation bookings and your stay.</p></div></header>
+      <header className="page-intro"><div><span className="eyebrow">Guest help</span><h1>Frequently asked questions</h1><p>Quick answers for accommodation bookings and your stay.</p></div></header>
       <div className="faq-grid">{FAQS.map(([q, a]) => (
         <div key={q} className="card stack">
           <h2>{q}</h2>

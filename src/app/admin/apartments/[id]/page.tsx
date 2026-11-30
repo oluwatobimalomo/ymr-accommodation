@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Archive, RotateCcw, Trash2 } from "lucide-react";
 import { ErrorBanner } from "@/components/AdminChrome";
 import { Badge } from "@/components/Badge";
 import { ImageThumb } from "@/components/ImageThumb";
@@ -7,20 +8,16 @@ import { ApartmentOrdersTable } from "@/components/ApartmentOrdersTable";
 import { ImageUploadInput } from "@/components/ImageUploadInput";
 import { ApartmentStayDates } from "@/components/ApartmentStayDates";
 import { ApartmentAmenitiesForm } from "@/components/ApartmentAmenitiesForm";
+import { ApartmentRoomInventory } from "@/components/ApartmentRoomInventory";
 import { requireActor } from "@/lib/auth/require";
 import { can } from "@/lib/authz/authorize";
 import { getApartmentDetail, getApartmentInventory, getApartmentOrders } from "@/lib/inventory/apartments";
 import { listFacilities } from "@/lib/inventory/facilities";
 import { getLodge } from "@/lib/inventory/lodges";
+import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
 
 export const dynamic = "force-dynamic";
 
-const STATUS_LABEL: Record<string, string> = {
-  AVAILABLE: "Available",
-  BLOCKED: "Blocked",
-  MAINTENANCE: "Maintenance",
-  RETIRED: "Retired",
-};
 const BED_TYPES = ["Single Bed", "Double Bed", "Bunk"];
 const BED_SIZES = ["4x6", "6x6", "3x6", "5x6"];
 
@@ -43,17 +40,15 @@ export default async function ApartmentDetailPage({
   const inventory = await getApartmentInventory(id);
   const orders = tab === "orders" ? (await getApartmentOrders(actor, id) ?? []) : [];
   const allFacilities = category.mode === "PRIVATE" ? (await listFacilities()).filter((facility) => facility.name.trim().toLowerCase() !== "bed") : [];
+  const canWrite = can(actor, "inventory.write");
   return (
-    <div className="stack">
-      <p>
-        <Link href={`/admin/lodges/${category.lodgeId}`}>&larr; {lodge?.name ?? "Lodge"}</Link>
-      </p>
-      <h1>{unit.name}</h1>
+    <div className="stack admin-page apartment-admin-page">
+      <Link className="back-link" href={`/admin/lodges/${category.lodgeId}`}>&larr; {lodge?.name ?? "Lodge"}</Link>
+      <header className="apartment-admin-heading">
+        <div><span className="eyebrow">{category.mode === "PRIVATE" ? "Private apartment" : "Shared apartment"} · Apartment management</span><h1>{unit.name}</h1><p>Update the guest listing, manage room inventory, and review booking activity.</p></div>
+        <div className="apartment-admin-heading-actions"><div className="badge-row"><Badge>{category.mode === "PRIVATE" ? "Private" : "Shared"}</Badge>{category.genderRestriction !== "ANY" && <Badge>{category.genderRestriction === "MALE" ? "Male" : "Female"}</Badge>}<Badge>{category.status === "ACTIVE" ? "Listed" : "Archived"}</Badge></div>{canWrite && <div className="apartment-admin-actions">{category.status === "ACTIVE" ? <form method="post" action={`/api/admin/apartments/${unit.id}`}><input type="hidden" name="intent" value="status"/><input type="hidden" name="status" value="INACTIVE"/><ConfirmSubmitButton className="btn secondary" confirmation={`Archive “${unit.name}”? It will be hidden from new bookings while its history remains available.`}><Archive aria-hidden="true"/>Archive</ConfirmSubmitButton></form> : <form method="post" action={`/api/admin/apartments/${unit.id}`}><input type="hidden" name="intent" value="status"/><input type="hidden" name="status" value="ACTIVE"/><button className="btn secondary" type="submit"><RotateCcw aria-hidden="true"/>Restore listing</button></form>}<form method="post" action={`/api/admin/apartments/${unit.id}/delete`}><input type="hidden" name="intent" value="delete"/><ConfirmSubmitButton className="btn danger-quiet" confirmation={`Permanently delete “${unit.name}”? This is unavailable when the apartment has booking or allocation history.`}><Trash2 aria-hidden="true"/>Delete permanently</ConfirmSubmitButton></form></div>}</div>
+      </header>
       <ErrorBanner error={error} />
-      <div className="badge-row">
-        <Badge>{category.mode === "PRIVATE" ? "Private" : "Shared"}</Badge>
-        {category.genderRestriction !== "ANY" && <Badge>{category.genderRestriction === "MALE" ? "Male" : "Female"}</Badge>}
-      </div>
 
       <nav className="admin-tabs" aria-label="Apartment management">
         <Link aria-current={tab === "orders" ? "page" : undefined} href={`?tab=orders`}>Orders</Link>
@@ -80,10 +75,10 @@ export default async function ApartmentDetailPage({
         {orders.length ? <ApartmentOrdersTable orders={orders.map((order) => ({ ...order, createdAt: order.createdAt.toISOString() }))} /> : <p>No orders yet.</p>}
       </section>}
 
-      {tab === "customize" && <div className="apartment-customize-grid">
-      <div className="card stack apartment-customize-details">
-        <h2>Details</h2>
-        <form method="post" action={`/api/admin/apartments/${unit.id}`} className="stack">
+      {tab === "customize" && <div className="apartment-customize-layout">
+      <section className="card stack apartment-customize-details">
+        <div className="apartment-customize-section-heading"><span className="eyebrow">Listing profile</span><h2>Apartment details</h2><p>Name and stay dates shown to guests.</p></div>
+        <form method="post" action={`/api/admin/apartments/${unit.id}`} className="apartment-details-form">
           <input type="hidden" name="intent" value="update" />
           <div className="field">
             <label htmlFor="name">Name</label>
@@ -94,50 +89,36 @@ export default async function ApartmentDetailPage({
             Save
           </button>
         </form>
-      </div>
+      </section>
 
-      <div className="card stack apartment-customize-photos">
-        <h2>Photos</h2>
-        {unit.images.length > 0 && (
-          <div className="grid">
-            {unit.images.map((src, i) => (
-              <div key={i} className="stack" style={{ gap: "8px" }}>
-                <ImageThumb src={src} alt={`${unit.name} photo ${i + 1}`} />
-                <label style={{ display: "flex", gap: "8px", alignItems: "center", fontWeight: 400 }}>
-                  <input type="checkbox" name="keepImage" value={i} defaultChecked form="apartment-images-form" />
-                  Keep this photo{i === 0 ? " (main)" : ""}
-                </label>
-              </div>
-            ))}
-          </div>
-        )}
+      <section className="card stack apartment-customize-photos">
+        <div className="apartment-customize-section-heading"><span className="eyebrow">Guest gallery</span><h2>Photos</h2><p>{unit.images.length} saved · The first kept photo is the cover guests see.</p></div>
+        {unit.images.length > 0 ? <div className="apartment-photo-gallery">{unit.images.map((src, i) => (
+          <article className="apartment-photo-card" key={i}><ImageThumb src={src} alt={`${unit.name} photo ${i + 1}`} aspect="16/10" /><div className="apartment-photo-card-meta"><span>{i === 0 ? <strong>Listing cover</strong> : `Photo ${i + 1}`}</span><label><input type="checkbox" name="keepImage" value={i} defaultChecked form="apartment-images-form" /><span>Keep photo</span></label></div></article>
+        ))}</div> : <div className="apartment-photo-empty"><strong>No photos yet</strong><span>Add clear room photos to help guests choose this apartment.</span></div>}
         <form
           id="apartment-images-form"
           method="post"
           action={`/api/admin/apartments/${unit.id}`}
           encType="multipart/form-data"
-          className="stack"
+          className="apartment-photo-upload"
         >
           <input type="hidden" name="intent" value="images" />
-          <div className="field">
-            <label htmlFor="images">Add photos</label>
-            <ImageUploadInput id="images" />
-          </div>
-          <button className="btn secondary" type="submit">
-            Save photos
-          </button>
+          <div><strong>Add to the gallery</strong><span>JPG, PNG, WebP or GIF. Large photos are optimized before upload.</span></div>
+          <label className="field"><span>Choose photos</span><ImageUploadInput id="images" /></label>
+          <button className="btn secondary" type="submit">Save photo changes</button>
         </form>
-      </div>
+      </section>
 
       {category.mode === "PRIVATE" && allFacilities.length > 0 && (
-        <div className="card stack">
-          <h2>Amenities</h2>
+        <section className="card stack apartment-customize-amenities">
+          <div className="apartment-customize-section-heading"><span className="eyebrow">What guests get</span><h2>Amenities</h2></div>
           <ApartmentAmenitiesForm action={`/api/admin/apartments/${unit.id}`} facilities={allFacilities} initialFacilityIds={facilityIds} initialOverviewIds={overviewFacilityIds} />
-        </div>
+        </section>
       )}
 
-      <div className="card stack apartment-customize-beds">
-        <h2>Beds</h2>
+      <section className="card stack apartment-customize-beds">
+        <div className="apartment-customize-section-heading"><span className="eyebrow">Sleeping arrangement</span><h2>Beds</h2><p>Choose the types and sizes available in this apartment.</p></div>
         <form method="post" action={`/api/admin/apartments/${unit.id}`} className="stack">
           <input type="hidden" name="intent" value="beds" />
           <fieldset className="checkbox-field">
@@ -164,89 +145,9 @@ export default async function ApartmentDetailPage({
           </fieldset>
           <button className="btn secondary" type="submit">Save beds</button>
         </form>
-      </div>
+      </section>
 
-      {category.mode === "SHARED" && detail.rooms.length > 0 && (
-        <div className="card stack apartment-customize-rooms">
-          <h2>Rooms &amp; bedspaces</h2>
-          <p className="listing-meta">
-            {detail.rooms.length} room{detail.rooms.length === 1 ? "" : "s"} · {detail.rooms.reduce((n, r) => n + r.bedspaceList.length, 0)} bedspaces total
-          </p>
-
-          <div className="admin-bedspace-scroll">
-          {detail.rooms.map((r) => (
-            <div key={r.room.id} className="stack" style={{ borderTop: "1px solid var(--color-line)", paddingTop: "var(--space-3)" }}>
-              <h3 style={{ margin: 0 }}>{r.room.name}</h3>
-              <div className="bed-row">
-                {r.bedspaceList.map((b) => (
-                  <div
-                    key={b.id}
-                    className="bed"
-                    data-state={b.status.toLowerCase()}
-                    role="img"
-                    aria-label={`${r.room.name}, bedspace ${b.letter}, ${STATUS_LABEL[b.status]}`}
-                  >
-                    <span className="letter">{b.letter}</span>
-                    <span className="state">{STATUS_LABEL[b.status]}</span>
-                  </div>
-                ))}
-              </div>
-              <form method="post" action={`/api/admin/apartments/${unit.id}`} style={{ display: "flex", gap: "8px", alignItems: "flex-end" }}>
-                <input type="hidden" name="intent" value="add-bedspaces" />
-                <input type="hidden" name="roomId" value={r.room.id} />
-                <div className="field" style={{ maxWidth: "120px" }}>
-                  <label htmlFor={`addCount-${r.room.id}`}>Add bedspaces</label>
-                  <input id={`addCount-${r.room.id}`} name="addCount" type="number" min="1" defaultValue={1} />
-                </div>
-                <button className="btn secondary" type="submit">
-                  Add
-                </button>
-              </form>
-            </div>
-          ))}
-          </div>
-
-          <form method="post" action={`/api/admin/apartments/${unit.id}`} style={{ display: "flex", gap: "8px", alignItems: "flex-end", borderTop: "1px solid var(--color-line)", paddingTop: "var(--space-3)" }}>
-            <input type="hidden" name="intent" value="add-room" />
-            <div className="field" style={{ maxWidth: "160px" }}>
-              <label htmlFor="new-room-bedspaces">New room&rsquo;s bedspaces</label>
-              <input id="new-room-bedspaces" name="bedspaceCount" type="number" min="1" defaultValue={4} />
-            </div>
-            <button className="btn secondary" type="submit">
-              Add another room
-            </button>
-          </form>
-
-          <form method="post" action={`/api/admin/apartments/${unit.id}`} className="stack" style={{ borderTop: "1px solid var(--color-line)", paddingTop: "var(--space-3)" }}>
-            <input type="hidden" name="intent" value="bedspace-status" />
-            <h3>Change a bedspace&rsquo;s status</h3>
-            <div className="field">
-              <label htmlFor="bedspaceId">Bedspace</label>
-              <select id="bedspaceId" name="bedspaceId">
-                {detail.rooms.map((r) =>
-                  r.bedspaceList.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {r.room.name} — {b.letter} — currently {STATUS_LABEL[b.status]}
-                    </option>
-                  )),
-                )}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="bedspace-new-status">New status</label>
-              <select id="bedspace-new-status" name="status" defaultValue="AVAILABLE">
-                <option value="AVAILABLE">Available</option>
-                <option value="BLOCKED">Blocked</option>
-                <option value="MAINTENANCE">Maintenance</option>
-                <option value="RETIRED">Retired</option>
-              </select>
-            </div>
-            <button className="btn secondary" type="submit">
-              Update
-            </button>
-          </form>
-        </div>
-      )}
+      {category.mode === "SHARED" && <ApartmentRoomInventory apartmentId={unit.id} rooms={detail.rooms} />}
       </div>}
     </div>
   );

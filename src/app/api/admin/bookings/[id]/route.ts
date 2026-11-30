@@ -5,7 +5,7 @@ import { reallocateOccupant } from "@/lib/booking/reallocation";
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const requestedReturnTo = new URL(request.url).searchParams.get("returnTo");
-  const returnTo = requestedReturnTo && (requestedReturnTo === "/admin/bookings" || requestedReturnTo.startsWith("/admin/bookings?"))
+  const returnTo = requestedReturnTo && (requestedReturnTo === "/admin/bookings" || requestedReturnTo.startsWith("/admin/bookings?") || requestedReturnTo === "/admin/operations" || requestedReturnTo.startsWith("/admin/operations?"))
     ? requestedReturnTo
     : `/admin/bookings/${id}`;
   return handleAdminAction(request, returnTo, async (form, actor) => {

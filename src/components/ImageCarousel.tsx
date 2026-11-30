@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function ImageCarousel({
   images,
@@ -19,6 +19,7 @@ export function ImageCarousel({
 }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const touchStartX = useRef<number | null>(null);
   const photos = images.filter(Boolean);
   const photoCount = photos.length;
 
@@ -37,6 +38,13 @@ export function ImageCarousel({
     <div
       className={`apartment-carousel ${className}`}
       aria-label={`${alt}, photo ${index + 1} of ${photos.length}`}
+      onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }}
+      onTouchEnd={(event) => {
+        if (touchStartX.current === null) return;
+        const delta = (event.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+        if (Math.abs(delta) > 40) move(delta < 0 ? 1 : -1);
+        touchStartX.current = null;
+      }}
       onMouseEnter={() => {
         setPaused(true);
         if (advanceOnHover && photos.length > 1) setIndex((current) => (current + 1) % photos.length);

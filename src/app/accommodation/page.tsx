@@ -19,6 +19,7 @@ export default async function AccommodationPage({ searchParams }: { searchParams
         if (b.minimumPriceMinor === null) return -1;
         return (sort === "price-asc" ? 1 : -1) * (a.minimumPriceMinor - b.minimumPriceMinor) || a.name.localeCompare(b.name);
       }
+      if (sort === "distance") return Number(a.proximityKm ?? Number.POSITIVE_INFINITY) - Number(b.proximityKm ?? Number.POSITIVE_INFINITY) || a.name.localeCompare(b.name);
       if (sort === "name-desc") return b.name.localeCompare(a.name);
       return a.name.localeCompare(b.name);
     });
@@ -35,14 +36,14 @@ export default async function AccommodationPage({ searchParams }: { searchParams
         <form method="get" className="directory-tools editorial-directory-tools" role="search">
           <div className="directory-search-group"><label className="directory-search"><span className="sr-only">Search accommodations</span><input name="q" type="search" defaultValue={q} placeholder="Lodge or location" /></label><button className="btn secondary" type="submit">Search</button></div>
           <label className="directory-sort"><span>Sort by</span><AutoSubmitSelect name="sort" defaultValue={sort ?? "name-asc"} options={[
-            { value: "name-asc", label: "Name: A to Z" }, { value: "name-desc", label: "Name: Z to A" }, { value: "price-asc", label: "Price: lowest first" }, { value: "price-desc", label: "Price: highest first" },
+            { value: "name-asc", label: "Name: A to Z" }, { value: "name-desc", label: "Name: Z to A" }, { value: "price-asc", label: "Price: lowest first" }, { value: "price-desc", label: "Price: highest first" }, { value: "distance", label: "Distance: nearest first" },
           ]} /></label>
         </form>
       )}
       {allLodges.length === 0 ? (
         <p>Accommodation options will appear here once booking opens.</p>
       ) : lodges.length === 0 ? (
-        <p>No lodges match “{q}”. Try another name or location.</p>
+        <div className="apartment-filter-empty"><strong>No lodges match “{q}”.</strong><span>Try another name or location.</span><Link className="btn secondary" href="/accommodation">Clear search</Link></div>
       ) : (
         <div className="grid accommodation-listing-grid lodge-grid">
           {lodges.map((lodge) => (
@@ -51,7 +52,13 @@ export default async function AccommodationPage({ searchParams }: { searchParams
               <div className="listing-body">
                 <h3>{lodge.name}</h3>
                 <p className="listing-meta">{lodge.description || lodge.address || "See available rooms"}</p>
-                {lodge.minimumPriceMinor !== null && <p className="listing-price">From {formatNaira(lodge.minimumPriceMinor)} <span className="price-unit">lowest available rate</span></p>}
+                <div className="lodge-comparison-meta" aria-label="Lodge details">
+                  {lodge.proximityKm !== null && lodge.proximityKm !== undefined && <span>{Number(lodge.proximityKm).toFixed(2)} km from Old Auditorium</span>}
+                  {lodge.privateTypes > 0 && lodge.sharedTypes > 0 && <span>Private and Shared Available</span>}
+                  {lodge.privateTypes > 0 && lodge.sharedTypes === 0 && <span>Private Apartments Only</span>}
+                  {lodge.sharedTypes > 0 && lodge.privateTypes === 0 && <span>Shared Apartments Only</span>}
+                </div>
+                {lodge.minimumPriceMinor !== null && <p className="listing-price">From {formatNaira(lodge.minimumPriceMinor)} <span className="price-unit">per {lodge.minimumPricingModel === "PER_PERSON" ? "guest" : "apartment"} for the stay · lowest listed rate</span></p>}
               </div>
             </Link>
           ))}

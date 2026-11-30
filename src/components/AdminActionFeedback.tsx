@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 const successMessages: Record<string, string> = {
   "changes-saved": "Changes saved.",
   "record-created": "Record created.",
+  "record-deleted": "Record deleted.",
   "access-approved": "Access request approved.",
   "access-declined": "Access request declined.",
   "status-updated": "Status updated.",

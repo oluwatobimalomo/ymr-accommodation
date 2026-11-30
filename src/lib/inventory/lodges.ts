@@ -1,6 +1,6 @@
-import { eq, inArray, min, sql } from "drizzle-orm";
+import { and, eq, inArray, min, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { accommodationCategories, events, lodges } from "@/db/schema";
+import { accommodationCategories, events, keyCustody, lodges } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { authorize, type Actor } from "@/lib/authz/authorize";
 import type { Permission } from "@/lib/authz/permissions";
@@ -46,6 +46,8 @@ export async function createLodge(actor: Actor, input: CreateLodgeInput) {
   return db.transaction(async (tx) => {
     const [event] = await tx.select().from(events).where(eq(events.id, input.eventId)).limit(1);
     if (!event) throw new Error("That event could not be found.");
+    const [duplicate] = await tx.select({ id: lodges.id }).from(lodges).where(and(eq(lodges.eventId, input.eventId), sql`lower(btrim(${lodges.name})) = lower(btrim(${input.name}))`)).limit(1);
+    if (duplicate) throw new Error("A lodge with this name already exists for this event.");
 
     const [lodge] = await tx
       .insert(lodges)
@@ -92,6 +94,11 @@ export async function updateLodge(actor: Actor, lodgeId: string, input: UpdateLo
     const [before] = await tx.select().from(lodges).where(eq(lodges.id, lodgeId)).limit(1);
     if (!before) throw new Error("That lodge could not be found.");
 
+    if (input.name !== undefined) {
+      const [duplicate] = await tx.select({ id: lodges.id }).from(lodges).where(and(eq(lodges.eventId, before.eventId), ne(lodges.id, lodgeId), sql`lower(btrim(${lodges.name})) = lower(btrim(${input.name}))`)).limit(1);
+      if (duplicate) throw new Error("A lodge with this name already exists for this event.");
+    }
+
     const update = { ...input, updatedAt: new Date() };
     if (input.whatsappGroupUrl !== undefined) {
       update.whatsappGroupUrl = normalizeWhatsappGroupUrl(input.whatsappGroupUrl);
@@ -110,6 +117,24 @@ export async function updateLodge(actor: Actor, lodgeId: string, input: UpdateLo
       before,
       after,
     });
+    return after;
+  });
+}
+
+/** Delete only an unused lodge. Historical inventory must remain available for bookings. */
+export async function deleteLodge(actor: Actor, lodgeId: string) {
+  authorize(actor, "inventory.write");
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [lodge] = await tx.select().from(lodges).where(eq(lodges.id, lodgeId)).limit(1);
+    if (!lodge) throw new Error("That lodge could not be found.");
+    const [category] = await tx.select({ id: accommodationCategories.id }).from(accommodationCategories).where(eq(accommodationCategories.lodgeId, lodgeId)).limit(1);
+    if (category) throw new Error("This lodge still has apartments. Delete its apartments first, or archive the lodge to preserve its history.");
+    const [keyRecord] = await tx.select({ id: keyCustody.id }).from(keyCustody).where(eq(keyCustody.lodgeId, lodgeId)).limit(1);
+    if (keyRecord) throw new Error("This lodge has key-handover history and cannot be deleted. Archive it to preserve its records.");
+    const [after] = await tx.delete(lodges).where(eq(lodges.id, lodgeId)).returning();
+    if (!after) throw new Error("Could not delete the lodge.");
+    await recordAudit(tx, { actor, action: "inventory.lodge_deleted", entityType: "lodge", entityId: lodgeId, before: lodge });
     return after;
   });
 }

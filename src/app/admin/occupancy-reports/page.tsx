@@ -33,10 +33,10 @@ export default async function OccupancyReportsPage({ searchParams }: { searchPar
       {report.rows.length ? <div className="data-table-wrap"><table className="data-table occupancy-report-table">
         <thead><tr><th scope="col">Event</th><th scope="col">Lodge</th><th scope="col">Accommodation</th><th scope="col">Capacity</th><th scope="col">Reserved</th><th scope="col">Occupancy</th><th scope="col">Guests checked in</th><th scope="col">Awaiting allocation</th></tr></thead>
         <tbody>{report.rows.map((row) => <tr key={row.categoryId}>
-          <td data-label="Event">{row.eventName}</td>
+          <td data-label="Event">{row.eventName.replace(/^Young Ministers Retreat\s+/, "YMR ")}</td>
           <td data-label="Lodge">{row.lodgeName}</td>
           <td data-label="Accommodation">{row.categoryName}<small>{row.mode === "PRIVATE" ? "Private" : "Shared"}</small></td>
-          <td className="table-cell-nowrap" data-label="Capacity">{row.capacity} {row.spaceLabel}</td>
+          <td className="table-cell-nowrap" data-label="Capacity">{row.capacity} {row.capacity === 1 ? row.spaceLabel.replace(/s$/, "") : row.spaceLabel}</td>
           <td className="table-cell-nowrap" data-label="Reserved">{row.reserved}</td>
           <td className="table-cell-nowrap" data-label="Occupancy"><span className="occupancy-rate"><span style={{ width: `${row.occupancyPercent}%` }} />{row.occupancyPercent}%</span></td>
           <td className="table-cell-nowrap" data-label="Guests checked in">{row.checkedIn}</td>

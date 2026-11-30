@@ -7,8 +7,10 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { events } from "./events";
 import {
   accommodationMode,
@@ -45,7 +47,7 @@ export const lodges = pgTable("lodges", {
   status: lodgeStatus("status").notNull().default("ACTIVE"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("lodges_event_name_ci_uq").on(t.eventId, sql`lower(btrim(${t.name}))`)]);
 
 /**
  * Categories are data, not a hard-coded list — a lodge can have any number,
@@ -78,7 +80,7 @@ export const accommodationCategories = pgTable("accommodation_categories", {
   status: categoryStatus("status").notNull().default("ACTIVE"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("accommodation_categories_lodge_name_ci_uq").on(t.lodgeId, sql`lower(btrim(${t.name}))`)]);
 
 /**
  * A physical structure (chalet, block, apartment). `capacity` is authoritative

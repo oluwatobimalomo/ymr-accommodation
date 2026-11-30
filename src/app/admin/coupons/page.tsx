@@ -28,7 +28,7 @@ export default async function AdminCouponsPage({ searchParams }: { searchParams:
     </section>
     <section className="card coupon-directory">
       <div className="admin-section-heading"><div><span className="eyebrow">Campaign control</span><h2>All codes</h2></div><span className="staff-count-badge">{couponRows.length} codes</span></div>
-      {couponRows.length ? <div className="table-scroll"><table className="data-table coupon-table"><thead><tr><th>Code</th><th>Event</th><th>Offer</th><th>Apartments</th><th>Use count</th><th>Validity</th><th>Status</th><th>Action</th></tr></thead><tbody>{couponRows.map(({ coupon, eventName, redemptionCount, categoryNames }) => {
+      {couponRows.length ? <div className="table-scroll"><table className="data-table coupon-table"><thead><tr><th scope="col">Code</th><th scope="col">Event</th><th scope="col">Offer</th><th scope="col">Apartments</th><th scope="col">Use count</th><th scope="col">Validity</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody>{couponRows.map(({ coupon, eventName, redemptionCount, categoryNames }) => {
         const ended = coupon.expiresAt <= new Date();
         const full = redemptionCount >= coupon.maxRedemptions;
         const displayStatus = ended ? "Expired" : full ? "Fully used" : coupon.status === "ACTIVE" ? "Active" : "Paused";

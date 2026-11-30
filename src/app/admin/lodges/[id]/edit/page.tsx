@@ -20,36 +20,35 @@ export default async function EditLodgePage({ params, searchParams }: {
   if (!lodge) notFound();
 
   return (
-    <div className="stack">
-      <p><Link href={`/admin/lodges/${id}`}>&larr; Back to {lodge.name}</Link></p>
-      <div className="admin-page-heading"><div><span className="eyebrow">Property settings</span><h1>Edit Lodge Details</h1><p>Update the property profile, coordinator, photos, and availability.</p></div></div>
+    <div className="stack admin-page lodge-editor-page">
+      <Link className="back-link" href={`/admin/lodges/${id}`}>&larr; Back to {lodge.name}</Link>
+      <div className="admin-page-heading lodge-editor-heading"><div><span className="eyebrow">Property settings / {lodge.status === "ACTIVE" ? "Active lodge" : "Archived lodge"}</span><h1>{lodge.name}</h1><p>Manage the listing guests see, how they contact the lodge, and the photos that help them choose it.</p></div><Link className="btn secondary" href={`/admin/lodges/${id}`}>View lodge</Link></div>
       <ErrorBanner error={error} />
       <section className="card stack lodge-details-card">
-        <h2>Lodge details</h2>
+        <div className="lodge-section-heading"><div><span className="eyebrow">Listing profile</span><h2>Lodge details</h2></div><p>Keep the location and coordinator information current for guests and staff.</p></div>
         <form method="post" action={`/api/admin/lodges/${id}`} className="lodge-details-form">
           <input type="hidden" name="intent" value="update" />
-          <div className="field"><label htmlFor="name">Name</label><input id="name" name="name" defaultValue={lodge.name} required /></div>
-          <div className="field lodge-form-wide"><label htmlFor="address">Address</label><input id="address" name="address" defaultValue={lodge.address} /></div>
-          <div className="field"><label htmlFor="proximityKm">Proximity to Old Auditorium (km)</label><input id="proximityKm" name="proximityKm" type="number" min="0" step="0.1" defaultValue={lodge.proximityKm ?? ""} placeholder="e.g. 1.5" /></div>
-          <div className="field"><label htmlFor="contactName">Lodge coordinator name</label><input id="contactName" name="contactName" defaultValue={lodge.contactName} /></div>
-          <div className="field"><label htmlFor="contactPhone">Lodge coordinator phone</label><input id="contactPhone" name="contactPhone" type="tel" defaultValue={lodge.contactPhone} /></div>
+          <div className="field"><label htmlFor="name">Lodge name</label><input id="name" name="name" defaultValue={lodge.name} required autoComplete="organization" /></div>
+          <div className="field lodge-form-wide"><label htmlFor="address">Address or area</label><input id="address" name="address" defaultValue={lodge.address} autoComplete="street-address" /></div>
+          <div className="field"><label htmlFor="proximityKm">Distance to Old Auditorium</label><div className="lodge-input-with-unit"><input id="proximityKm" name="proximityKm" type="number" min="0" step="0.1" defaultValue={lodge.proximityKm ?? ""} placeholder="e.g. 1.5" /><span>km</span></div></div>
+          <div className="field"><label htmlFor="contactName">Coordinator name</label><input id="contactName" name="contactName" defaultValue={lodge.contactName} autoComplete="name" /></div>
+          <div className="field"><label htmlFor="contactPhone">Coordinator phone</label><input id="contactPhone" name="contactPhone" type="tel" defaultValue={lodge.contactPhone} autoComplete="tel" /></div>
           <div className="field lodge-form-wide"><label htmlFor="whatsappGroupUrl">Lodge WhatsApp group invite link <span className="field-optional">Optional</span></label><input id="whatsappGroupUrl" name="whatsappGroupUrl" type="url" inputMode="url" defaultValue={lodge.whatsappGroupUrl ?? ""} placeholder="https://chat.whatsapp.com/…" aria-describedby="whatsapp-group-help" /><small id="whatsapp-group-help" className="field-hint">Guests can request to join after booking. Lodge coordinators approve requests in WhatsApp.</small></div>
-          <button className="btn lodge-form-wide" type="submit">Save lodge details</button>
+          <div className="lodge-form-actions lodge-form-wide"><span>Changes apply to the public lodge listing.</span><button className="btn" type="submit">Save lodge details</button></div>
         </form>
       </section>
       <section className="card stack lodge-details-card">
-        <h2>Property photos</h2>
-        {lodge.images.length > 0 && <div className="grid lodge-photo-grid">{lodge.images.map((src, i) => <div key={i} className="stack"><ImageThumb src={src} alt={`${lodge.name} photo ${i + 1}`} aspect="4/3" /><label className="image-keep-label"><input type="checkbox" name="keepImage" value={i} defaultChecked form="lodge-images-form" />Keep this photo{i === 0 ? " (main)" : ""}</label></div>)}</div>}
-        <form id="lodge-images-form" method="post" action={`/api/admin/lodges/${id}`} encType="multipart/form-data" className="stack lodge-photo-form">
+        <div className="lodge-section-heading"><div><span className="eyebrow">Gallery</span><h2>Property photos</h2></div><p>{lodge.images.length} {lodge.images.length === 1 ? "photo" : "photos"} saved · The first kept photo becomes the listing cover.</p></div>
+        {lodge.images.length > 0 ? <div className="lodge-photo-grid">{lodge.images.map((src, i) => <article key={i} className={`lodge-photo-card${i === 0 ? " is-cover" : ""}`}><ImageThumb src={src} alt={`${lodge.name} photo ${i + 1}`} aspect="16/10" /><div className="lodge-photo-card-meta"><span>{i === 0 ? <strong className="lodge-cover-badge">Listing cover</strong> : <span>Photo {i + 1}</span>}</span><label className="image-keep-label"><input type="checkbox" name="keepImage" value={i} defaultChecked form="lodge-images-form" /><span>Keep</span></label></div></article>)}</div> : <div className="lodge-empty-gallery"><span aria-hidden="true">▧</span><strong>No property photos yet</strong><p>Add a few clear photos so guests can picture the lodge before booking.</p></div>}
+        <form id="lodge-images-form" method="post" action={`/api/admin/lodges/${id}`} encType="multipart/form-data" className="lodge-photo-form">
           <input type="hidden" name="intent" value="images" />
-          <div className="field"><label htmlFor="images">Add photos</label><ImageUploadInput id="images" /></div>
-          <button className="btn secondary" type="submit">Save photos</button>
+          <div className="lodge-photo-upload"><div className="lodge-photo-upload-copy"><strong>Add photos to the gallery</strong><span>JPG, PNG, WebP or GIF. Large images are optimized before upload.</span></div><div className="field"><label htmlFor="images">Choose photos</label><ImageUploadInput id="images" /></div><button className="btn secondary" type="submit">Save photo changes</button></div>
         </form>
       </section>
-      <form method="post" action={`/api/admin/lodges/${id}`}>
+      <section className="lodge-status-row"><div><strong>Listing status</strong><span>{lodge.status === "ACTIVE" ? "Guests can currently find and book this lodge." : "This lodge is hidden from guest booking."}</span></div><form method="post" action={`/api/admin/lodges/${id}`}>
         <input type="hidden" name="intent" value="status" /><input type="hidden" name="status" value={lodge.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"} />
         <button className="btn secondary" type="submit">{lodge.status === "ACTIVE" ? "Deactivate lodge" : "Reactivate lodge"}</button>
-      </form>
+      </form></section>
     </div>
   );
 }

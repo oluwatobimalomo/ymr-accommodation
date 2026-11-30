@@ -7,7 +7,7 @@ export default function Home() {
         <div className="hero-text">
           <span className="eyebrow">Your stay at YMR 2026</span>
           <h1>Make yourself at home during the retreat.</h1>
-          <p>Explore lodges, choose the apartments that suits you, and reserve your space in a few simple steps.</p>
+          <p>Explore lodges, choose the apartment that suits you, and reserve your space in a few simple steps.</p>
           <div className="hero-actions">
             <a className="btn" href="/accommodation">Find accommodation</a>
             <a className="btn secondary" href="/check-booking">Manage a booking</a>

@@ -225,6 +225,13 @@
       "when": 1794216832851,
       "tag": "0031_complimentary_bookings",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796040000000,
+      "tag": "0032_unique_inventory_names",
+      "breakpoints": true
     }
   ]
 }

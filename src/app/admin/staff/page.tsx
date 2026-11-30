@@ -34,7 +34,9 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: P
     </section>
     <div className="staff-access-grid">
       <section className="card staff-access-create">
-        <div className="staff-access-card-heading"><span className="staff-access-kicker">Administrator setup</span><h2>Add a staff member</h2></div>
+        <details className="staff-create-toggle" open={directory.staffTotal < 10}>
+        <summary><span><span className="staff-access-kicker">Administrator setup</span><strong>Add a staff member</strong></span><span className="staff-create-toggle-label">Create account <span aria-hidden="true">⌄</span></span></summary>
+        <div className="staff-create-content">
         <p className="listing-meta">Coordinators need lodge assignments. Overseers automatically see operations across all lodges. Neither role can access financial records.</p>
         <form method="post" action="/api/admin/staff" className="staff-create-form">
           <input type="hidden" name="intent" value="create" />
@@ -46,6 +48,8 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: P
           <button className="btn" type="submit">Create staff account</button>
         </form>
         <div className="staff-self-register"><strong>Let staff request access themselves</strong><span>Share this registration link with staff. They set their own password and remain pending until approval.</span><a href="/staff">/staff ↗</a></div>
+        </div>
+        </details>
       </section>
 
       <div className="staff-access-directory-panel">

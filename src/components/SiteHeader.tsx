@@ -25,7 +25,23 @@ function NavIcon({ name }: { name: (typeof LINKS)[number]["icon"] }) {
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const [bag, setBag] = useState({ count: 0, href: "/accommodation" });
   const pathname = usePathname();
+
+  useEffect(() => {
+    const readBag = () => {
+      try {
+        const items = JSON.parse(localStorage.getItem("ymr-accommodation-bag-v1") ?? "[]") as Array<{ quantity?: number; lodgeSlug?: string }>;
+        const count = items.reduce((sum, item) => sum + (item.quantity ?? 1), 0);
+        const lodgeSlug = items.find((item) => item.lodgeSlug)?.lodgeSlug;
+        setBag({ count, href: lodgeSlug ? `/accommodation/${encodeURIComponent(lodgeSlug)}?openBag=1` : "/accommodation" });
+      } catch { setBag({ count: 0, href: "/accommodation" }); }
+    };
+    readBag();
+    window.addEventListener("storage", readBag);
+    window.addEventListener("ymr-bag-updated", readBag);
+    return () => { window.removeEventListener("storage", readBag); window.removeEventListener("ymr-bag-updated", readBag); };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -52,11 +68,18 @@ export function SiteHeader() {
         {/* Desktop nav: hidden on narrow screens via CSS, never wraps raggedly */}
         <nav className="nav nav-desktop" aria-label="Main">
           {LINKS.map(({ href, label, icon }) => (
-            <a key={href} href={href} className={`nav-tab${href === "/check-booking" ? " nav-booking-link" : ""}${isCurrent(href) ? " nav-current" : ""}`} aria-current={isCurrent(href) ? "page" : undefined}>
-              <NavIcon name={icon} /><span>{label}</span>
-            </a>
+            href.startsWith("/") ? <Link key={href} href={href} className={`nav-tab${href === "/check-booking" ? " nav-booking-link" : ""}${isCurrent(href) ? " nav-current" : ""}`} aria-current={isCurrent(href) ? "page" : undefined}><NavIcon name={icon} /><span>{label}</span></Link> : <a key={href} href={href} className="nav-tab"><NavIcon name={icon} /><span>{label}</span></a>
           ))}
         </nav>
+
+        <Link className="header-bag-link" href={bag.href} aria-label={`Open bag, ${bag.count} item${bag.count === 1 ? "" : "s"}`} onClick={(event) => {
+          if (window.location.pathname === new URL(bag.href, window.location.origin).pathname) {
+            event.preventDefault();
+            window.dispatchEvent(new Event("ymr-open-bag"));
+          }
+        }}>
+          <NavIcon name="stay" /><span>Bag</span><span className="bag-count">{bag.count}</span>
+        </Link>
 
         {/* Mobile: a real toggleable menu instead of letting links wrap onto their own stray lines */}
         <button
@@ -76,9 +99,7 @@ export function SiteHeader() {
       {open && (
         <nav id="mobile-nav" className="nav-mobile" aria-label="Main">
           {LINKS.map(({ href, label, icon }) => (
-            <a key={href} href={href} className={`nav-tab${isCurrent(href) ? " nav-current" : ""}`} aria-current={isCurrent(href) ? "page" : undefined} onClick={() => setOpen(false)}>
-              <NavIcon name={icon} /><span>{label}</span>
-            </a>
+            href.startsWith("/") ? <Link key={href} href={href} className={`nav-tab${isCurrent(href) ? " nav-current" : ""}`} aria-current={isCurrent(href) ? "page" : undefined} onClick={() => setOpen(false)}><NavIcon name={icon} /><span>{label}</span></Link> : <a key={href} href={href} className="nav-tab" onClick={() => setOpen(false)}><NavIcon name={icon} /><span>{label}</span></a>
           ))}
         </nav>
       )}
@@ -101,15 +122,15 @@ export function SiteFooter() {
           </div>
           <nav className="footer-links" aria-label="Guest services">
             <strong>Guest services</strong>
-            <a href="/accommodation">Find Accommodation</a>
-            <a href="/check-booking">Check Booking</a>
-            <a href="/support">Contact Support</a>
+            <Link href="/accommodation">Find Accommodation</Link>
+            <Link href="/check-booking">Check Booking</Link>
+            <Link href="/support">Contact Support</Link>
           </nav>
           <nav className="footer-links footer-resources" aria-label="Information">
             <strong>Information</strong>
-            <a href="/faq">FAQ</a>
-            <a href="/terms">Terms</a>
-            <a href="/privacy">Privacy</a>
+            <Link href="/faq">FAQ</Link>
+            <Link href="/terms">Terms</Link>
+            <Link href="/privacy">Privacy</Link>
           </nav>
         </div>
       </div>

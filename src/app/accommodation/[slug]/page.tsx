@@ -57,7 +57,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
       ) : (
         <section className="stack apartment-sections">
           <h2>Available Apartments</h2>
-          <ApartmentBrowser apartments={categories} lodgeName={lodge.name} />
+          <ApartmentBrowser apartments={categories} lodgeName={lodge.name} lodgeSlug={lodge.slug} />
         </section>
       )}
       <aside className="ensuite-note"><strong>NB:</strong> All apartments are ensuite and come with a private restroom/toilet. <i>Dormitories come with shared facilities.</i></aside>

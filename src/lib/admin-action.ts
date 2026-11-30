@@ -7,6 +7,7 @@ import { safeErrorMessage } from "@/lib/safe-error";
 const successNoticeByIntent: Record<string, string> = {
   create: "record-created",
   update: "changes-saved",
+  delete: "record-deleted",
   approve: "access-approved",
   reject: "access-declined",
   status: "status-updated",

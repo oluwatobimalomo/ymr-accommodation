@@ -20,11 +20,34 @@ import {
 export async function getDashboardStats(filters: { from?: string; to?: string } = {}) {
   const db = getDb();
   const bookingWhere = [];
-  if (filters.from && /^\d{4}-\d{2}-\d{2}$/.test(filters.from)) bookingWhere.push(gte(bookings.createdAt, new Date(`${filters.from}T00:00:00.000Z`)));
-  if (filters.to && /^\d{4}-\d{2}-\d{2}$/.test(filters.to)) { const end = new Date(`${filters.to}T00:00:00.000Z`); end.setUTCDate(end.getUTCDate() + 1); bookingWhere.push(lt(bookings.createdAt, end)); }
+  const from = filters.from && /^\d{4}-\d{2}-\d{2}$/.test(filters.from) ? filters.from : undefined;
+  const to = filters.to && /^\d{4}-\d{2}-\d{2}$/.test(filters.to) ? filters.to : undefined;
+  if (from) bookingWhere.push(gte(bookings.createdAt, new Date(`${from}T00:00:00.000Z`)));
+  if (to) { const end = new Date(`${to}T00:00:00.000Z`); end.setUTCDate(end.getUTCDate() + 1); bookingWhere.push(lt(bookings.createdAt, end)); }
   const bookingCondition = bookingWhere.length ? and(...bookingWhere) : undefined;
+  let comparisonCondition;
+  let comparisonRange: { from: string; to: string } | null = null;
+  if (from && to) {
+    const currentStart = new Date(`${from}T00:00:00.000Z`);
+    const currentEnd = new Date(`${to}T00:00:00.000Z`);
+    const durationDays = Math.floor((currentEnd.getTime() - currentStart.getTime()) / 86400000) + 1;
+    if (durationDays > 0 && durationDays <= 3660) {
+      const previousEnd = new Date(currentStart);
+      previousEnd.setUTCDate(previousEnd.getUTCDate() - 1);
+      const previousStart = new Date(previousEnd);
+      previousStart.setUTCDate(previousStart.getUTCDate() - durationDays + 1);
+      const previousUntil = new Date(previousEnd);
+      previousUntil.setUTCDate(previousUntil.getUTCDate() + 1);
+      const date = (value: Date) => value.toISOString().slice(0, 10);
+      comparisonRange = { from: date(previousStart), to: date(previousEnd) };
+      comparisonCondition = and(gte(bookings.createdAt, previousStart), lt(bookings.createdAt, previousUntil));
+    }
+  }
 
-  const [lodgeRows, categoryRows, unitRows, bedspaceRows, heldRows, assignedRows, bookingRows, dailyRows, privateRows, recentRows] = await Promise.all([
+  const comparisonRows = comparisonCondition
+    ? db.select({ total: sql<number>`count(*)`.mapWith(Number), paid: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false)`.mapWith(Number), pending: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PENDING')`.mapWith(Number), paidAmountMinor: sql<number>`coalesce(sum(${bookings.amountMinor}) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false), 0)`.mapWith(Number) }).from(bookings).where(comparisonCondition)
+    : Promise.resolve([]);
+  const [lodgeRows, categoryRows, unitRows, bedspaceRows, heldRows, assignedRows, bookingRows, dailyRows, privateRows, recentRows, comparisonResult] = await Promise.all([
   db
     .select({
       total: sql<number>`count(*)`.mapWith(Number),
@@ -68,7 +91,7 @@ export async function getDashboardStats(filters: { from?: string; to?: string } 
       pending: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PENDING')`.mapWith(Number),
       paid: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false)`.mapWith(Number),
       failed: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'FAILED')`.mapWith(Number),
-      unallocated: sql<number>`count(*) filter (where ${bookings.accommodationStatus} = 'UNALLOCATED')`.mapWith(Number),
+      unallocated: sql<number>`count(*) filter (where ${bookings.accommodationStatus} = 'UNALLOCATED' and ${bookings.paymentStatus} = 'PAID')`.mapWith(Number),
       paidAmountMinor: sql<number>`coalesce(sum(${bookings.amountMinor}) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false), 0)`.mapWith(Number),
     })
     .from(bookings)
@@ -84,6 +107,7 @@ export async function getDashboardStats(filters: { from?: string; to?: string } 
   db.select({ id: bookings.id, reference: bookings.reference, guestName: bookings.bookerName, lodgeName: lodges.name, categoryName: accommodationCategories.name, paymentStatus: bookings.paymentStatus, isComplimentary: bookings.isComplimentary, accommodationStatus: bookings.accommodationStatus, amountMinor: bookings.amountMinor, checkInDate: accommodationCategories.checkInDate, createdAt: bookings.createdAt })
     .from(bookings).innerJoin(accommodationCategories, sql`${accommodationCategories.id} = ${bookings.categoryId}`).innerJoin(lodges, sql`${lodges.id} = ${accommodationCategories.lodgeId}`)
     .where(bookingCondition).orderBy(sql`${bookings.createdAt} desc`).limit(8),
+  comparisonRows,
   ]);
 
   const lodgeCounts = lodgeRows[0];
@@ -106,6 +130,7 @@ export async function getDashboardStats(filters: { from?: string; to?: string } 
     units: unitCounts!,
     bedspaces: { ...bedspaceCounts!, held: heldCount!.count, assigned: assignedCount!.count, availableNow },
     bookings: bookingCounts!,
+    comparison: comparisonRange ? { range: comparisonRange, bookings: comparisonResult[0] ?? { total: 0, paid: 0, pending: 0, paidAmountMinor: 0 } } : null,
     daily: dailyRows.reverse(),
     recentBookings: recentRows,
     privateUnitBookings: privateUnitBookings!.count,

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { ErrorBanner } from "@/components/AdminChrome";
 import { Badge } from "@/components/Badge";
 import { ImageThumb } from "@/components/ImageThumb";
@@ -9,6 +10,7 @@ import { can } from "@/lib/authz/authorize";
 import { listApartmentsForLodge } from "@/lib/inventory/apartments";
 import { getLodge } from "@/lib/inventory/lodges";
 import { formatNaira } from "@/lib/format-currency";
+import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -42,13 +44,17 @@ export default async function LodgeDetailPage({
   function ApartmentCards({ items }: { items: typeof apartments }) {
     return (
       <div className="grid">
-        {items.map((a) => (
-          <Link key={a.unitId} href={`/admin/apartments/${a.unitId}`} className="listing-card">
+        {items.map((a) => {
+          const matchingListings = allApartments.filter((item) => item.mode === a.mode && item.name.trim().toLocaleLowerCase() === a.name.trim().toLocaleLowerCase());
+          const listingNumber = matchingListings.findIndex((item) => item.unitId === a.unitId) + 1;
+          return (
+          <article key={a.unitId} className="listing-card">
             <ImageThumb src={a.image} alt={a.name} />
             <div className="listing-body">
               <h3>{a.name}</h3>
               <div className="badge-row">
                 <Badge>{a.mode === "PRIVATE" ? "Private" : "Shared"}</Badge>
+                {matchingListings.length > 1 && <Badge>Listing {listingNumber} of {matchingListings.length}</Badge>}
                 {a.genderRestriction !== "ANY" && <Badge>{a.genderRestriction === "MALE" ? "Male" : "Female"}</Badge>}
                 {a.listingStatus !== "ACTIVE" && <Badge>Archived · hidden from booking</Badge>}
               </div>
@@ -58,9 +64,11 @@ export default async function LodgeDetailPage({
               <p className="listing-price">
                 <span className="price-unit">Price</span> <strong>{formatNaira(a.priceMinor)}</strong>
               </p>
+              {canWrite && <div className="apartment-admin-card-actions"><Link className="btn secondary" href={`/admin/apartments/${a.unitId}`}>Manage apartment</Link></div>}
             </div>
-          </Link>
-        ))}
+          </article>
+          );
+        })}
       </div>
     );
   }
@@ -79,6 +87,7 @@ export default async function LodgeDetailPage({
             {canWrite && <Link className="btn secondary" href={`/admin/lodges/${lodge.id}/edit`}>Edit Lodge Details</Link>}
             {canWrite && <Link className="btn" href={`/admin/lodges/${lodge.id}/apartments/new`}>Add an Apartment</Link>}
             {canWrite && <form method="post" action={`/api/admin/lodges/${lodge.id}`}><input type="hidden" name="intent" value="status"/><input type="hidden" name="status" value={lodge.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"}/><button className="btn secondary" type="submit">{lodge.status === "ACTIVE" ? "Archive lodge" : "Restore lodge"}</button></form>}
+            {canWrite && <form method="post" action={`/api/admin/lodges/${lodge.id}/delete`}><input type="hidden" name="intent" value="delete"/><ConfirmSubmitButton className="btn danger-quiet" confirmation={`Permanently delete “${lodge.name}”? It must have no apartments or historical records.`}><Trash2 aria-hidden="true"/>Delete lodge</ConfirmSubmitButton></form>}
           </div>
         </div>
         <div className="lodge-contact-summary">

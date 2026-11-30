@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { accommodationCategories, lodges } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
@@ -27,6 +27,8 @@ export async function createCategory(actor: Actor, input: CreateCategoryInput) {
   return db.transaction(async (tx) => {
     const [lodge] = await tx.select().from(lodges).where(eq(lodges.id, input.lodgeId)).limit(1);
     if (!lodge) throw new Error("That lodge could not be found.");
+    const [duplicate] = await tx.select({ id: accommodationCategories.id }).from(accommodationCategories).where(and(eq(accommodationCategories.lodgeId, input.lodgeId), sql`lower(btrim(${accommodationCategories.name})) = lower(btrim(${input.name}))`)).limit(1);
+    if (duplicate) throw new Error("An apartment with this name already exists at this lodge.");
 
     const [category] = await tx
       .insert(accommodationCategories)

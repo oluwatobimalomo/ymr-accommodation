@@ -39,17 +39,20 @@ async function getGuestOperationTimestamps(bookingIds: string[]) {
 export async function listActiveLodges() {
   const db = getDb();
   const [activeLodges, prices] = await Promise.all([db.select({
-    id: lodges.id, name: lodges.name, slug: lodges.slug, description: lodges.description, address: lodges.address,
+    id: lodges.id, name: lodges.name, slug: lodges.slug, description: lodges.description, address: lodges.address, proximityKm: lodges.proximityKm,
     imageRefs: sql<string[]>`COALESCE(ARRAY(SELECT CASE WHEN photo.image_value LIKE 'data:image/%' THEN '' ELSE photo.image_value END FROM unnest(${lodges.images}) WITH ORDINALITY AS photo(image_value, image_order) ORDER BY photo.image_order), ARRAY[]::text[])`,
   }).from(lodges).innerJoin(events, eq(events.id, lodges.eventId)).where(and(eq(lodges.status, "ACTIVE"), eq(events.status, "OPEN"))).orderBy(lodges.name), db
-    .select({ lodgeId: accommodationCategories.lodgeId, minimumPriceMinor: min(accommodationCategories.defaultPriceMinor) })
+    .select({ lodgeId: accommodationCategories.lodgeId, minimumPriceMinor: min(accommodationCategories.defaultPriceMinor), apartmentTypes: sql<number>`count(*)`.mapWith(Number), privateTypes: sql<number>`count(*) filter (where ${accommodationCategories.mode} = 'PRIVATE')`.mapWith(Number), sharedTypes: sql<number>`count(*) filter (where ${accommodationCategories.mode} = 'SHARED')`.mapWith(Number), minimumPricingModel: sql<string>`(array_agg(${accommodationCategories.pricingModel} order by ${accommodationCategories.defaultPriceMinor} asc))[1]` })
     .from(accommodationCategories)
     .innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId))
     .innerJoin(events, eq(events.id, lodges.eventId))
     .where(and(eq(accommodationCategories.status, "ACTIVE"), eq(lodges.status, "ACTIVE"), eq(events.status, "OPEN")))
     .groupBy(accommodationCategories.lodgeId)]);
-  const minimumByLodge = new Map(prices.map((price) => [price.lodgeId, price.minimumPriceMinor]));
-  return activeLodges.map((lodge) => ({ ...lodge, minimumPriceMinor: minimumByLodge.get(lodge.id) ?? null }));
+  const priceByLodge = new Map(prices.map((price) => [price.lodgeId, price]));
+  return activeLodges.map((lodge) => {
+    const price = priceByLodge.get(lodge.id);
+    return { ...lodge, minimumPriceMinor: price?.minimumPriceMinor ?? null, apartmentTypes: price?.apartmentTypes ?? 0, privateTypes: price?.privateTypes ?? 0, sharedTypes: price?.sharedTypes ?? 0, minimumPricingModel: price?.minimumPricingModel ?? null };
+  });
 }
 
 export async function getLodgeBySlug(slug: string) {

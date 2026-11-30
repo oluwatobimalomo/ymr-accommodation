@@ -4,6 +4,8 @@ import { AdminNavigation } from "@/components/AdminNavigation";
 import { SupportNotifications } from "@/components/SupportNotifications";
 import { AdminActionFeedback } from "@/components/AdminActionFeedback";
 import { getRoleDefinition } from "@/lib/authz/roles";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 export function AdminShell({ actor, children }: { actor: Actor; children: React.ReactNode }) {
   const roleLabel = actor.roleKeys.map((role) => getRoleDefinition(role)?.name ?? role.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())).join(", ") || "Staff";
@@ -24,8 +26,8 @@ export function AdminShell({ actor, children }: { actor: Actor; children: React.
           <div className="admin-account">
             <SupportNotifications />
             <span className="admin-avatar" aria-hidden="true">{initials}</span>
-            <span className="admin-account-copy"><strong>{actor.name}</strong><small>{roleLabel}</small></span>
-            <form method="post" action="/api/auth/logout"><button className="admin-signout" type="submit">Sign out</button></form>
+            <span className="admin-account-copy"><strong>{actor.name}</strong><Badge className="admin-account-role" variant="secondary">{roleLabel}</Badge></span>
+            <form method="post" action="/api/auth/logout"><Button className="admin-signout" variant="outline" size="sm" type="submit">Sign out</Button></form>
           </div>
         </header>
         <div className="admin-main">

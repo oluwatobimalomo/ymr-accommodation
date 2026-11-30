@@ -69,7 +69,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
         <div className="card data-table-card">
           <div className="data-table-heading"><h2>Booking activity</h2><span>{totals.count} matching bookings · page {page}</span></div>
           <div className="data-table-wrap"><table className="data-table">
-            <thead><tr><th>Ticket ID</th><th>Booker</th><th>Lodge / Apartment</th>{canSeeFinancials && <><th>Amount</th><th>Payment</th></>}<th>Accommodation</th><th>Booked</th><th>Status</th><th>Check-In Date</th></tr></thead>
+            <thead><tr><th scope="col">Ticket ID</th><th scope="col">Booker</th><th scope="col">Lodge / Apartment</th>{canSeeFinancials && <><th scope="col">Amount</th><th scope="col">Payment</th></>}<th scope="col">Accommodation</th><th scope="col">Booked</th><th scope="col">Status</th><th scope="col">Check-In Date</th></tr></thead>
             <tbody>{rows.map((booking) => <tr key={booking.id}>
               <td data-label="Ticket ID"><Link href={`/admin/bookings/${booking.id}`} className="booking-ref">{booking.reference}</Link></td>
               <td data-label="Booker">{booking.bookerName}</td>

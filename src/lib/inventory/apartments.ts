@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import {
   accommodationCategories,
@@ -13,6 +13,8 @@ import {
   rooms,
   unitFacilities,
   unitOverviewFacilities,
+  couponCategories,
+  reallocationHistory,
 } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { authorize, type Actor } from "@/lib/authz/authorize";
@@ -98,6 +100,8 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
   return db.transaction(async (tx) => {
     const [lodge] = await tx.select().from(lodges).where(eq(lodges.id, input.lodgeId)).limit(1);
     if (!lodge) throw new Error("That lodge could not be found.");
+    const [duplicate] = await tx.select({ id: accommodationCategories.id }).from(accommodationCategories).where(and(eq(accommodationCategories.lodgeId, input.lodgeId), sql`lower(btrim(${accommodationCategories.name})) = lower(btrim(${input.name}))`)).limit(1);
+    if (duplicate) throw new Error("An apartment with this name already exists at this lodge.");
 
     const priceMinor = Math.round(input.priceNaira * 100);
     const [category] = await tx
@@ -381,6 +385,20 @@ export async function updateApartmentInventory(actor: Actor, unitId: string, inp
   });
 }
 
+export async function setApartmentStatus(actor: Actor, unitId: string, status: "ACTIVE" | "INACTIVE") {
+  authorize(actor, "inventory.write");
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [unit] = await tx.select().from(accommodationUnits).where(eq(accommodationUnits.id, unitId)).limit(1);
+    if (!unit) throw new Error("That apartment could not be found.");
+    const [category] = await tx.select().from(accommodationCategories).where(eq(accommodationCategories.id, unit.categoryId)).limit(1);
+    if (!category) throw new Error("That apartment could not be found.");
+    const [updated] = await tx.update(accommodationCategories).set({ status, updatedAt: new Date() }).where(eq(accommodationCategories.id, category.id)).returning();
+    await recordAudit(tx, { actor, action: status === "ACTIVE" ? "inventory.apartment_restored" : "inventory.apartment_archived", entityType: "accommodation_category", entityId: category.id, before: category, after: updated });
+    return updated;
+  });
+}
+
 export async function getApartmentOrders(actor: Actor, unitId: string) {
   const db = getDb();
   const [unit] = await db.select({ categoryId: accommodationUnits.categoryId }).from(accommodationUnits).where(eq(accommodationUnits.id, unitId)).limit(1);
@@ -412,6 +430,13 @@ export async function updateApartment(actor: Actor, unitId: string, input: Updat
   return db.transaction(async (tx) => {
     const [unit] = await tx.select().from(accommodationUnits).where(eq(accommodationUnits.id, unitId)).limit(1);
     if (!unit) throw new Error("That apartment could not be found.");
+    if (input.name !== undefined) {
+      const [category] = await tx.select().from(accommodationCategories).where(eq(accommodationCategories.id, unit.categoryId)).limit(1);
+      if (category) {
+        const [duplicate] = await tx.select({ id: accommodationCategories.id }).from(accommodationCategories).where(and(eq(accommodationCategories.lodgeId, category.lodgeId), ne(accommodationCategories.id, category.id), sql`lower(btrim(${accommodationCategories.name})) = lower(btrim(${input.name}))`)).limit(1);
+        if (duplicate) throw new Error("An apartment with this name already exists at this lodge.");
+      }
+    }
     const categoryUnits = await tx.select({ id: accommodationUnits.id }).from(accommodationUnits).where(eq(accommodationUnits.categoryId, unit.categoryId));
     const categoryUnitIds = categoryUnits.map((row) => row.id);
 
@@ -483,6 +508,41 @@ export async function updateApartment(actor: Actor, unitId: string, input: Updat
       entityId: unitId,
       after: input,
     });
+  });
+}
+
+/** Hard delete only unused inventory. The FK constraints remain a final safety net. */
+export async function deleteApartment(actor: Actor, unitId: string) {
+  authorize(actor, "inventory.write");
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [unit] = await tx.select().from(accommodationUnits).where(eq(accommodationUnits.id, unitId)).limit(1);
+    if (!unit) throw new Error("That apartment could not be found.");
+    const [category] = await tx.select().from(accommodationCategories).where(eq(accommodationCategories.id, unit.categoryId)).limit(1);
+    if (!category) throw new Error("That apartment could not be found.");
+    const [used] = await tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.categoryId, category.id)).limit(1);
+    const [coupon] = await tx.select({ categoryId: couponCategories.categoryId }).from(couponCategories).where(eq(couponCategories.categoryId, category.id)).limit(1);
+    if (used || coupon) throw new Error("This apartment has booking or promotion history and cannot be deleted. Archive it from its inventory settings instead.");
+    const unitRows = await tx.select({ id: accommodationUnits.id }).from(accommodationUnits).where(eq(accommodationUnits.categoryId, category.id));
+    const unitIds = unitRows.map((row) => row.id);
+    const roomRows = unitIds.length ? await tx.select({ id: rooms.id }).from(rooms).where(inArray(rooms.unitId, unitIds)) : [];
+    const roomIds = roomRows.map((row) => row.id);
+    const bedRows = roomIds.length ? await tx.select({ id: bedspaces.id }).from(bedspaces).where(inArray(bedspaces.roomId, roomIds)) : [];
+    const bedIds = bedRows.map((row) => row.id);
+    const occupantFilters = [];
+    if (unitIds.length) occupantFilters.push(inArray(bookingOccupants.unitId, unitIds));
+    if (roomIds.length) occupantFilters.push(inArray(bookingOccupants.roomId, roomIds));
+    if (bedIds.length) occupantFilters.push(inArray(bookingOccupants.bedspaceId, bedIds));
+    const [occupant] = occupantFilters.length ? await tx.select({ id: bookingOccupants.id }).from(bookingOccupants).where(or(...occupantFilters)).limit(1) : [];
+    const [allocation] = unitIds.length ? await tx.select({ id: privateUnitAllocations.id }).from(privateUnitAllocations).where(inArray(privateUnitAllocations.unitId, unitIds)).limit(1) : [];
+    const [history] = bedIds.length ? await tx.select({ id: reallocationHistory.id }).from(reallocationHistory).where(or(inArray(reallocationHistory.fromBedspaceId, bedIds), inArray(reallocationHistory.toBedspaceId, bedIds))).limit(1) : [];
+    if (occupant || allocation || history) throw new Error("This apartment has guest allocation history and cannot be deleted. Archive it to preserve its records.");
+    if (bedIds.length) await tx.delete(bedspaces).where(inArray(bedspaces.id, bedIds));
+    if (roomIds.length) await tx.delete(rooms).where(inArray(rooms.id, roomIds));
+    if (unitIds.length) await tx.delete(accommodationUnits).where(inArray(accommodationUnits.id, unitIds));
+    await tx.delete(accommodationCategories).where(eq(accommodationCategories.id, category.id));
+    await recordAudit(tx, { actor, action: "inventory.apartment_deleted", entityType: "accommodation_category", entityId: category.id, before: { category, units: unitRows } });
+    return { categoryId: category.id, lodgeId: category.lodgeId };
   });
 }
 

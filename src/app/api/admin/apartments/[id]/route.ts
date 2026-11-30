@@ -1,5 +1,5 @@
 import { handleAdminAction } from "@/lib/admin-action";
-import { addBedspacesToRoom, addRoomToApartment, getApartmentDetail, updateApartment, updateApartmentInventory } from "@/lib/inventory/apartments";
+import { addBedspacesToRoom, addRoomToApartment, getApartmentDetail, setApartmentStatus, updateApartment, updateApartmentInventory } from "@/lib/inventory/apartments";
 import { setBedspaceStatus } from "@/lib/inventory/bedspaces";
 import { filesToDataUris } from "@/lib/uploads";
 
@@ -7,6 +7,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   return handleAdminAction(request, `/admin/apartments/${id}`, async (form, actor) => {
     const intent = String(form.get("intent") ?? "update");
+
+    if (intent === "status") {
+      await setApartmentStatus(actor, id, String(form.get("status")) === "ACTIVE" ? "ACTIVE" : "INACTIVE");
+      return;
+    }
 
     if (intent === "inventory") {
       const maximum = String(form.get("maxOrder") ?? "").trim();

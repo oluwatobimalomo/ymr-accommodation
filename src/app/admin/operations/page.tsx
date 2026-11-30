@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireActor } from "@/lib/auth/require";
+import { can } from "@/lib/authz/authorize";
 import { getOperationsOverview } from "@/lib/booking/operations";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,12 @@ export default async function AdminOperationsPage({ searchParams }: { searchPara
   const actor = await requireActor();
   const params = await searchParams;
   const data = await getOperationsOverview(actor, params);
+  const actionReturn = new URLSearchParams();
+  if (params.q) actionReturn.set("q", params.q);
+  if (params.status) actionReturn.set("status", params.status);
+  if (params.lodge) actionReturn.set("lodge", params.lodge);
+  const returnQuery = actionReturn.toString();
+  const returnTo = `/admin/operations${returnQuery ? `?${returnQuery}` : ""}`;
   const query = new URLSearchParams();
   if (params.q) query.set("q", params.q);
   if (params.status) query.set("status", params.status);
@@ -56,7 +63,10 @@ export default async function AdminOperationsPage({ searchParams }: { searchPara
       {data.rows.length ? <div className="operations-guest-list">{data.rows.map((guest) => <article className="operations-guest-card" key={guest.occupantId}>
         <div className="operations-guest-main"><span className="eyebrow">{guest.lodgeName} · {guest.categoryName}</span><h3>{guest.occupantName}</h3><p className="operations-guest-contact"><span className="operations-guest-phone">{guest.occupantPhone || "No phone"}</span>{guest.occupantEmail && <span className="operations-guest-email">{guest.occupantEmail}</span>}</p><small>Booking <Link href={`/admin/bookings/${guest.bookingId}`}>{guest.reference}</Link></small></div>
         <div className="operations-guest-location"><strong>{guest.roomName ? `${guest.roomName}${guest.bedspaceLetter ? ` · Bedspace ${guest.bedspaceLetter}` : ""}` : guest.unitName ?? "Not allocated"}</strong><span>{guest.checkInDate ? `Expected ${new Date(`${guest.checkInDate}T00:00:00`).toLocaleDateString("en-NG")}` : "Expected check-in not set"}</span>{guest.keyLabel && <span>Key {guest.keyLabel} issued</span>}</div>
-        <div className="operations-guest-action"><span className={`status-pill status-${guest.accommodationStatus.toLowerCase()}`}>{STATUS_LABEL[guest.accommodationStatus] ?? guest.accommodationStatus}</span><Link className="btn secondary" href={`/admin/bookings/${guest.bookingId}`}>Open booking</Link></div>
+        <div className="operations-guest-action"><span className={`status-pill status-${guest.accommodationStatus.toLowerCase()}`}>{STATUS_LABEL[guest.accommodationStatus] ?? guest.accommodationStatus}</span>
+          {guest.accommodationStatus === "ALLOCATED" && can(actor, "checkin.perform", { lodgeId: guest.lodgeId }) && <form method="post" action={`/api/admin/bookings/${guest.bookingId}?returnTo=${encodeURIComponent(returnTo)}`}><input type="hidden" name="intent" value="check-in"/><button className="btn" type="submit">Check in booking</button><small>Checks in everyone on this ticket.</small></form>}
+          {guest.accommodationStatus === "CHECKED_IN" && can(actor, "checkout.perform", { lodgeId: guest.lodgeId }) && (guest.hasIssuedKeys ? <small>Return or report all issued keys before checkout.</small> : <form method="post" action={`/api/admin/bookings/${guest.bookingId}?returnTo=${encodeURIComponent(returnTo)}`}><input type="hidden" name="intent" value="check-out"/><button className="btn" type="submit">Check out booking</button><small>Checks out everyone on this ticket.</small></form>)}
+          <Link className="btn secondary" href={`/admin/bookings/${guest.bookingId}`}>Open booking</Link></div>
       </article>)}</div> : <p className="empty-state">No paid occupants match these filters.</p>}
       <nav className="table-pagination" aria-label="Guest operations pages"><span>Showing {data.total ? (data.page - 1) * data.pageSize + 1 : 0}–{Math.min(data.page * data.pageSize, data.total)} of {data.total}</span><div>{data.page > 1 && <Link className="btn secondary" href={pageHref(data.page - 1)}>Previous</Link>}{data.page * data.pageSize < data.total && <Link className="btn secondary" href={pageHref(data.page + 1)}>Next</Link>}</div></nav>
     </section>

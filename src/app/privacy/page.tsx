@@ -10,7 +10,7 @@ export default function PrivacyPage() {
     <article className="legal-page stack">
       <header className="legal-hero">
         <span className="eyebrow">YMR Accommodation · Guest information</span>
-        <h3>Privacy Notice</h3>
+        <h1>Privacy Notice</h1>
         <p>Your information is protected under the NDPR policy and our privacy practices.</p>
       </header>
       <div className="legal-layout">
