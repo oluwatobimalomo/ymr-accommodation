@@ -113,6 +113,10 @@ async function createBookingOrderInternal(
   assertNonEmptyName(input.bookerEmail, "Email");
   if (input.items.length === 0) throw new Error("Add at least one apartment to your bag.");
   if (input.items.reduce((total, item) => total + item.occupants.length, 0) > 12) throw new Error("A single checkout can contain up to 12 accommodation spaces.");
+  const selectedBedspaceIds = input.items.flatMap((item) => item.occupants.map((occupant) => occupant.bedspaceId).filter((id): id is string => Boolean(id)));
+  if (new Set(selectedBedspaceIds).size !== selectedBedspaceIds.length) {
+    throw new Error("The same bedspace is selected more than once. Remove the duplicate from your bag and choose another available bedspace.");
+  }
   for (const item of input.items) {
     if (item.occupants.length === 0) throw new Error("Add at least one guest to each apartment.");
     for (const occupant of item.occupants) assertNonEmptyName(occupant.name, "Each guest's name");

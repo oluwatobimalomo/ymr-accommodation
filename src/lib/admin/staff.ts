@@ -198,3 +198,20 @@ export async function updateStaffUser(actor: Actor, input: { userId: string; nam
     return after;
   });
 }
+
+/** Super Admins may enable or disable any other account, including another Super Admin. */
+export async function setStaffAccountStatus(actor: Actor, userId: string, status: string) {
+  authorize(actor, "users.manage");
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) throw new Error("Choose a valid staff account.");
+  if (userId === actor.userId) throw new Error("You cannot disable your own account.");
+  if (status !== "ACTIVE" && status !== "DISABLED") throw new Error("Choose a valid account status.");
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(users).where(eq(users.id, userId)).for("update").limit(1);
+    if (!before) throw new Error("That staff account could not be found.");
+    const [after] = await tx.update(users).set({ status: status as "ACTIVE" | "DISABLED", updatedAt: new Date() }).where(eq(users.id, userId)).returning();
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+    await recordAudit(tx, { actor, action: "staff.account_status_changed", entityType: "user", entityId: userId, before: { status: before.status }, after: { status: after!.status } });
+    return after;
+  });
+}

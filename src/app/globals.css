@@ -1855,6 +1855,10 @@ body:has(.admin-login-shell) main > .wrap {
   background: #fff;
 }
 
+.password-recovery-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .login-story-panel {
   position: relative;
   display: flex;
@@ -5384,6 +5388,11 @@ h2 { font-size: clamp(1.12rem, 1.65vw, 1.45rem); }
 .staff-edit-chevron { transition: transform 150ms ease; }
 .staff-edit-details[open] .staff-edit-chevron { transform: rotate(180deg); }
 .staff-admin-note { margin: 0; color: #68776e; font-size: .72rem; }
+.staff-admin-account-status { display: grid; min-width: 150px; gap: 8px; align-content: start; }
+.staff-admin-account-status .field { min-width: 0; margin: 0; gap: 4px; }
+.staff-admin-account-status .field > span { color: #3d4a44; font-size: .75rem; font-weight: 700; }
+.staff-admin-account-status .field select { width: 100%; min-height: 40px; padding: 7px 10px; font-size: .82rem; }
+.staff-admin-account-status > .btn { justify-self: start; min-height: 36px; padding-inline: 11px; font-size: .74rem; }
 .staff-directory-pagination { margin-top: 5px; padding-top: 12px; border-top: 1px solid #edf1ed; }
 
 @media (max-width: 900px) {

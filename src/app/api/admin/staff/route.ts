@@ -1,5 +1,5 @@
 import { handleAdminAction } from "@/lib/admin-action";
-import { approveStaffAccessRequest, createStaffUser, rejectStaffAccessRequest, updateStaffUser } from "@/lib/admin/staff";
+import { approveStaffAccessRequest, createStaffUser, rejectStaffAccessRequest, setStaffAccountStatus, updateStaffUser } from "@/lib/admin/staff";
 
 export async function POST(request: Request) {
   return handleAdminAction(request, "/admin/staff", async (form, actor) => {
@@ -11,6 +11,10 @@ export async function POST(request: Request) {
     }
     if (intent === "update") {
       await updateStaffUser(actor, { userId: String(form.get("userId") ?? ""), name: String(form.get("name") ?? ""), roleKey: String(form.get("roleKey") ?? ""), lodgeIds, status: String(form.get("status") ?? "") });
+      return;
+    }
+    if (intent === "account-status") {
+      await setStaffAccountStatus(actor, String(form.get("userId") ?? ""), String(form.get("status") ?? ""));
       return;
     }
     if (intent === "approve") {

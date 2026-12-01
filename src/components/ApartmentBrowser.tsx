@@ -36,6 +36,9 @@ type ApartmentFilter = "ALL" | "PRIVATE" | "SHARED" | "AVAILABLE";
 const BAG_KEY = "ymr-accommodation-bag-v1";
 
 export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartments: ApartmentListing[]; lodgeName: string; lodgeSlug: string }) {
+  const [liveApartments, setLiveApartments] = useState(apartments);
+  const liveApartmentsRef = useRef(liveApartments);
+  liveApartmentsRef.current = liveApartments;
   const [selected, setSelected] = useState<ApartmentListing | null>(null);
   const [selectedBeds, setSelectedBeds] = useState<Record<string, string[]>>({});
   const [bag, setBag] = useState<CartItem[]>([]);
@@ -59,26 +62,56 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bagDrawerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let active = true;
+    let refreshing = false;
+    const refreshAvailability = async () => {
+      if (refreshing || document.visibilityState === "hidden") return;
+      refreshing = true;
+      try {
+        const refreshed = await Promise.all(liveApartmentsRef.current.map(async (apartment) => {
+          if (apartment.mode !== "SHARED" || !apartment.customerSelectsBedspace) return apartment;
+          const response = await fetch(`/api/booking/${encodeURIComponent(apartment.id)}/availability`, { cache: "no-store" });
+          if (!response.ok) return apartment;
+          const result = await response.json() as { bedspaces?: Array<{ id: string; status: ApartmentListing["bedspaceOptions"][number]["status"] }> };
+          const statuses = new Map((result.bedspaces ?? []).map((bedspace) => [bedspace.id, bedspace.status]));
+          const bedspaceOptions = apartment.bedspaceOptions.map((option) => ({ ...option, status: statuses.get(option.id) ?? option.status }));
+          return { ...apartment, bedspaceOptions, availableStock: bedspaceOptions.filter((option) => option.status === "AVAILABLE").length };
+        }));
+        if (!active) return;
+        setLiveApartments(refreshed);
+        setSelected((current) => current ? refreshed.find((apartment) => apartment.id === current.id) ?? current : null);
+      } catch { /* Checkout performs an authoritative availability check. */ }
+      finally { refreshing = false; }
+    };
+    void refreshAvailability();
+    const interval = window.setInterval(() => void refreshAvailability(), 20_000);
+    window.addEventListener("focus", refreshAvailability);
+    document.addEventListener("visibilitychange", refreshAvailability);
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", refreshAvailability); document.removeEventListener("visibilitychange", refreshAvailability); };
+  }, [apartments]);
   const getGuests = (item: CartItem) => guestsByCategory[item.categoryId] ?? Array.from({ length: item.quantity || item.bedspaceIds?.length || 1 }, () => ({ name: bookerName, gender: "" as const }));
   const itemAmount = (item: CartItem) => item.priceMinor * item.quantity;
   const total = useMemo(() => bag.reduce((sum, item) => sum + itemAmount(item), 0), [bag, guestsByCategory]);
   const couponRequestKey = JSON.stringify([couponCode.trim().toUpperCase(), bookerEmail.trim().toLowerCase(), bookerPhone.replace(/\D/g, ""), bag.map(({ categoryId, quantity }) => [categoryId, quantity]).sort(([a], [b]) => String(a).localeCompare(String(b)))]);
   const activeCoupon = couponQuote?.requestKey === couponRequestKey ? couponQuote : null;
   const needsBedspaceSelection = selected?.mode === "SHARED" && selected.customerSelectsBedspace;
+  const selectedBagBedspaces = new Set(bag.flatMap((item) => item.bedspaceIds ?? []));
+  const selectedBedspaceOptions = selected?.bedspaceOptions.map((option) => selectedBagBedspaces.has(option.id) ? { ...option, status: "HELD" as const } : option) ?? [];
   const filterOptions: Array<{ key: ApartmentFilter; label: string; count: number }> = [
-    { key: "ALL", label: "All Apartments", count: apartments.length },
-    { key: "PRIVATE", label: "Private", count: apartments.filter((apartment) => apartment.mode === "PRIVATE").length },
-    { key: "SHARED", label: "Shared", count: apartments.filter((apartment) => apartment.mode === "SHARED").length },
-    { key: "AVAILABLE", label: "Available now", count: apartments.filter((apartment) => apartment.availableStock > 0).length },
+    { key: "ALL", label: "All Apartments", count: liveApartments.length },
+    { key: "PRIVATE", label: "Private", count: liveApartments.filter((apartment) => apartment.mode === "PRIVATE").length },
+    { key: "SHARED", label: "Shared", count: liveApartments.filter((apartment) => apartment.mode === "SHARED").length },
+    { key: "AVAILABLE", label: "Available now", count: liveApartments.filter((apartment) => apartment.availableStock > 0).length },
   ];
-  const visibleApartments = apartments.filter((apartment) => {
+  const visibleApartments = liveApartments.filter((apartment) => {
     if (apartmentFilter === "PRIVATE") return apartment.mode === "PRIVATE";
     if (apartmentFilter === "SHARED") return apartment.mode === "SHARED";
     if (apartmentFilter === "AVAILABLE") return apartment.availableStock > 0;
     return true;
   });
-  const sameNameCount = (apartment: ApartmentListing) => apartments.filter((item) => item.mode === apartment.mode && item.name.trim().toLocaleLowerCase() === apartment.name.trim().toLocaleLowerCase()).length;
-  const sameNamePosition = (apartment: ApartmentListing) => apartments.filter((item) => item.mode === apartment.mode && item.name.trim().toLocaleLowerCase() === apartment.name.trim().toLocaleLowerCase()).findIndex((item) => item.id === apartment.id) + 1;
+  const sameNameCount = (apartment: ApartmentListing) => liveApartments.filter((item) => item.mode === apartment.mode && item.name.trim().toLocaleLowerCase() === apartment.name.trim().toLocaleLowerCase()).length;
+  const sameNamePosition = (apartment: ApartmentListing) => liveApartments.filter((item) => item.mode === apartment.mode && item.name.trim().toLocaleLowerCase() === apartment.name.trim().toLocaleLowerCase()).findIndex((item) => item.id === apartment.id) + 1;
 
   useEffect(() => {
     try {
@@ -136,6 +169,15 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
 
   function addToBag(apartment: ApartmentListing) {
     const bedspaceIds = selectedBeds[apartment.id] ?? [];
+    const alreadyInBag = new Set(bag.flatMap((item) => item.categoryId === apartment.id ? item.bedspaceIds ?? [] : []));
+    if (bedspaceIds.some((id) => alreadyInBag.has(id))) {
+      setError("A bedspace in your selection is already in your bag. Remove the duplicate or choose another available bedspace.");
+      return;
+    }
+    if (bedspaceIds.some((id) => apartment.bedspaceOptions.find((option) => option.id === id)?.status !== "AVAILABLE")) {
+      setError("One of your selected bedspaces is no longer available. Choose another available bedspace.");
+      return;
+    }
     if (apartment.mode === "SHARED" && apartment.customerSelectsBedspace && bedspaceIds.length === 0) {
       setError("Choose at least one available bedspace to add this apartment to your bag.");
       return;
@@ -269,9 +311,9 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
             </section>
             <div className="apartment-detail-action-row">
               <div className="detail-price"><strong>{formatNaira(selected.defaultPriceMinor)}</strong><span>{selected.pricingModel === "PER_PERSON" ? "per guest" : "per apartment"}</span></div>
-              <button className={`btn${needsBedspaceSelection ? " bedspace-add-action" : ""}`} type="button" disabled={needsBedspaceSelection ? !(selectedBeds[selected.id]?.length) || selected.bedspaceOptions.length === 0 : selected.availableStock === 0} onClick={() => addToBag(selected)}>{selected.availableStock === 0 && !needsBedspaceSelection ? "Sold out" : bag.some((item) => item.categoryId === selected.id) ? "Add another" : "Add to bag"}</button>
+              <button className={`btn${needsBedspaceSelection ? " bedspace-add-action" : ""}`} type="button" disabled={needsBedspaceSelection ? !(selectedBeds[selected.id]?.length) || selectedBedspaceOptions.length === 0 : selected.availableStock === 0} onClick={() => addToBag(selected)}>{selected.availableStock === 0 && !needsBedspaceSelection ? "Sold out" : bag.some((item) => item.categoryId === selected.id) ? "Add another" : "Add to bag"}</button>
             </div>
-            {selected.mode === "SHARED" && selected.customerSelectsBedspace && <fieldset className="bedspace-pick-list"><legend>Choose bedspaces</legend>{selected.bedspaceOptions.length ? <BedspaceSeatMap key={selected.id} options={selected.bedspaceOptions} selectedIds={selectedBeds[selected.id] ?? []} onToggle={(id) => setSelectedBeds((current) => ({ ...current, [selected.id]: (current[selected.id] ?? []).includes(id) ? (current[selected.id] ?? []).filter((selectedId) => selectedId !== id) : [...(current[selected.id] ?? []), id] }))} /> : <p>No bedspaces are available right now.</p>}</fieldset>}
+            {selected.mode === "SHARED" && selected.customerSelectsBedspace && <fieldset className="bedspace-pick-list"><legend>Choose bedspaces</legend>{selectedBedspaceOptions.length ? <BedspaceSeatMap key={selected.id} options={selectedBedspaceOptions} selectedIds={selectedBeds[selected.id] ?? []} onToggle={(id) => setSelectedBeds((current) => ({ ...current, [selected.id]: (current[selected.id] ?? []).includes(id) ? (current[selected.id] ?? []).filter((selectedId) => selectedId !== id) : [...(current[selected.id] ?? []), id] }))} /> : <p>No bedspaces are available right now.</p>}</fieldset>}
           </div>
         </div>
       </>}
@@ -291,7 +333,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
           {activeCoupon && <p className="coupon-feedback is-success" role="status">{activeCoupon.code} applied · you save {formatNaira(activeCoupon.discountMinor)}.</p>}
           <label className="gift-booking-toggle"><input type="checkbox" checked={giftBooking} onChange={(event) => setGiftBooking(event.target.checked)} /><span><strong>Gift this to someone</strong><small>Recipient will receive the gift in their mailbox.</small></span></label>
           {giftBooking && <fieldset className="bag-guest-group"><legend>Recipient details</legend><label className="field"><span>Recipient name</span><input required value={recipientName} onChange={(event) => setRecipientName(event.target.value)} autoComplete="name" /></label><label className="field"><span>Recipient phone number</span><input required type="tel" value={recipientPhone} onChange={(event) => setRecipientPhone(event.target.value)} autoComplete="tel" /></label><label className="field"><span>Recipient email</span><input required type="email" value={recipientEmail} onChange={(event) => setRecipientEmail(event.target.value)} autoComplete="email" /></label></fieldset>}
-          {bag.filter((item) => item.mode === "SHARED").map((item) => <fieldset className="bag-guest-group" key={item.categoryId}><legend>{item.name} · Shared space gender</legend>{!giftBooking && <p>Choose your gender so we can check it against the selected room.</p>}{Array.from({ length: item.quantity }, (_, unitIndex) => <label className="field" key={unitIndex}><span>{item.bedspaceIds?.[unitIndex] ? `BDS ${item.bedspaceLabels?.[unitIndex]?.letter ?? apartments.find((apartment) => apartment.id === item.categoryId)?.bedspaceOptions.find((bedspace) => bedspace.id === item.bedspaceIds?.[unitIndex])?.letter ?? "—"}` : `Space ${unitIndex + 1}`} · {giftBooking ? "Recipient gender" : "Your gender"}</span><select required value={getGuests(item)[unitIndex]?.gender ?? ""} onChange={(event) => { const guests = [...getGuests(item)]; guests[unitIndex] = { ...(guests[unitIndex] ?? { name: giftBooking ? recipientName : bookerName, gender: "" }), gender: event.target.value as Guest["gender"] }; updateGuests(item.categoryId, guests); }}><option value="">Choose gender</option><option value="FEMALE">Female</option><option value="MALE">Male</option></select></label>)}</fieldset>)}
+          {bag.filter((item) => item.mode === "SHARED").map((item) => <fieldset className="bag-guest-group" key={item.categoryId}><legend>{item.name} · Shared space gender</legend>{!giftBooking && <p>Choose your gender so we can check it against the selected room.</p>}{Array.from({ length: item.quantity }, (_, unitIndex) => <label className="field" key={unitIndex}><span>{item.bedspaceIds?.[unitIndex] ? `BDS ${item.bedspaceLabels?.[unitIndex]?.letter ?? liveApartments.find((apartment) => apartment.id === item.categoryId)?.bedspaceOptions.find((bedspace) => bedspace.id === item.bedspaceIds?.[unitIndex])?.letter ?? "—"}` : `Space ${unitIndex + 1}`} · {giftBooking ? "Recipient gender" : "Your gender"}</span><select required value={getGuests(item)[unitIndex]?.gender ?? ""} onChange={(event) => { const guests = [...getGuests(item)]; guests[unitIndex] = { ...(guests[unitIndex] ?? { name: giftBooking ? recipientName : bookerName, gender: "" }), gender: event.target.value as Guest["gender"] }; updateGuests(item.categoryId, guests); }}><option value="">Choose gender</option><option value="FEMALE">Female</option><option value="MALE">Male</option></select></label>)}</fieldset>)}
           {error && <div className="alert" role="alert">{error}</div>}
           <div className="bag-checkout-footer">
             <p className="checkout-assurance">Secure payment by Paystack. By continuing, you agree to the <a href="/terms" target="_blank" rel="noopener noreferrer">booking terms</a>.</p>

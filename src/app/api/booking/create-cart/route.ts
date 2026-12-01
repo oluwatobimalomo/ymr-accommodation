@@ -6,6 +6,7 @@ import { safeErrorMessage } from "@/lib/safe-error";
 
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Bad origin" }, { status: 403 });
+  let stage = "validating checkout";
   try {
     // Do not create a pending hold when there is no payment path for the user
     // to complete. This used to leave reservations stuck in the bag flow.
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
     const giftEmail = String(body.giftRecipientEmail ?? "").trim();
     const giftRecipient = giftName || giftPhone || giftEmail ? { name: giftName, phone: giftPhone, email: giftEmail } : undefined;
     if (giftRecipient && (!giftName || !giftPhone || !giftEmail)) throw new Error("Enter the recipient’s name, phone number, and email address.");
+    stage = "creating booking and holding inventory";
     const order = await createBookingOrder({
       bookerName: String(body.bookerName ?? "").trim(),
       bookerPhone: String(body.bookerPhone ?? "").trim(),
@@ -51,6 +53,7 @@ export async function POST(request: Request) {
       items,
       couponCode: String(body.couponCode ?? "").trim() || undefined,
     });
+    stage = "initializing Paystack payment";
     const callbackUrl = new URL(`/api/booking/payment-return/${encodeURIComponent(order.reference)}`, request.url).toString();
     const transaction = await initializeTransaction({
       email: String(body.bookerEmail ?? "").trim(),
@@ -61,6 +64,30 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ reference: order.reference, redirectUrl: transaction.authorizationUrl });
   } catch (error) {
+    const errorChain: unknown[] = [];
+    let current: unknown = error;
+    while (current && typeof current === "object" && errorChain.length < 4) {
+      errorChain.push(current);
+      current = "cause" in current ? current.cause : null;
+    }
+    const diagnostics = errorChain.map((entry) => {
+      const details = entry as { name?: unknown; message?: unknown; code?: unknown; constraint?: unknown; table?: unknown; column?: unknown; schema?: unknown; severity?: unknown };
+      const message = typeof details.message === "string" ? details.message : undefined;
+      return {
+        name: typeof details.name === "string" ? details.name : "UnknownError",
+        code: typeof details.code === "string" ? details.code : undefined,
+        constraint: typeof details.constraint === "string" ? details.constraint : undefined,
+        table: typeof details.table === "string" ? details.table : undefined,
+        column: typeof details.column === "string" ? details.column : undefined,
+        schema: typeof details.schema === "string" ? details.schema : undefined,
+        severity: typeof details.severity === "string" ? details.severity : undefined,
+        message: message && !message.startsWith("Failed query:") ? message.slice(0, 300) : undefined,
+      };
+    });
+    console.error("Booking checkout failed", {
+      stage,
+      errors: diagnostics,
+    });
     const message = error instanceof InventoryUnavailableError ? error.message : safeErrorMessage(error);
     return NextResponse.json({ error: message }, { status: 400 });
   }

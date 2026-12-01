@@ -97,6 +97,13 @@ export async function holdBedspace(tx: DbOrTx, bedspaceId: string, holdMinutes: 
   }
 
   await sweepExpiredHolds(tx);
+  const [existingAssignment] = await tx
+    .select({ id: bookingOccupants.id })
+    .from(bookingOccupants)
+    .where(eq(bookingOccupants.bedspaceId, bedspaceId))
+    .limit(1);
+  if (existingAssignment) throw new InventoryUnavailableError();
+
   const [existingHold] = await tx.select().from(inventoryHolds).where(eq(inventoryHolds.bedspaceId, bedspaceId));
   if (existingHold) throw new InventoryUnavailableError();
 
