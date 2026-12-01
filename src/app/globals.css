@@ -1855,6 +1855,30 @@ body:has(.admin-login-shell) main > .wrap {
   background: #fff;
 }
 
+.coming-soon-card {
+  display: grid;
+  min-height: min(68vh, 680px);
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  padding: clamp(28px, 7vw, 76px) 24px;
+  border: 1px solid #dce8e0;
+  border-radius: 28px;
+  background: radial-gradient(ellipse at 50% 0%, #edf7f0 0, #fff 62%);
+  text-align: center;
+}
+
+.coming-soon-card > img { width: 64px; height: 78px; object-fit: contain; }
+.coming-soon-card .eyebrow { color: #b65308; font-weight: 750; letter-spacing: .14em; }
+.coming-soon-card h1 { margin: 0; color: #173e36; font-size: clamp(2.8rem, 8vw, 5.2rem); line-height: 1; letter-spacing: -.055em; }
+.coming-soon-card > p { max-width: 36rem; margin: 0; color: #64736c; font-size: clamp(1rem, 2.5vw, 1.2rem); line-height: 1.6; }
+.coming-soon-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px; margin-top: 10px; }
+
+@media (max-width: 520px) {
+  .coming-soon-card { min-height: 62vh; border-radius: 20px; }
+  .coming-soon-actions { flex-direction: column; gap: 12px; }
+}
+
 .password-recovery-page {
   grid-template-columns: minmax(0, 1fr);
 }

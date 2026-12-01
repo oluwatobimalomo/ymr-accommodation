@@ -4,10 +4,13 @@ import { AutoSubmitSelect } from "@/components/AutoSubmitSelect";
 import { ApartmentBrowser } from "@/components/ApartmentBrowser";
 import { LodgeImagePreview } from "@/components/LodgeImagePreview";
 import { getLodgeBySlug, listActiveCategoriesForLodge } from "@/lib/booking/queries";
+import { ComingSoon } from "@/components/ComingSoon";
+import { isPublicBookingEnabled } from "@/lib/public-booking";
 
 export const dynamic = "force-dynamic";
 
 export default async function LodgePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string; sort?: string }> }) {
+  if (!isPublicBookingEnabled()) return <ComingSoon />;
   const [{ slug }, { q, sort }] = await Promise.all([params, searchParams]);
   const lodge = await getLodgeBySlug(slug);
   if (!lodge) notFound();

@@ -1,6 +1,9 @@
 import Image from "next/image";
+import { ComingSoon } from "@/components/ComingSoon";
+import { isPublicBookingEnabled } from "@/lib/public-booking";
 
 export default function Home() {
+  if (!isPublicBookingEnabled()) return <ComingSoon />;
   return (
     <div className="home-page stack">
       <section className="hero">

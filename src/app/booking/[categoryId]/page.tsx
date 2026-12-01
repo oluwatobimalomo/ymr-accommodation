@@ -5,6 +5,8 @@ import { BookingForm } from "@/components/BookingForm";
 import { getCategoryForBooking } from "@/lib/booking/queries";
 import { formatNaira } from "@/lib/format-currency";
 import { formatDateOnly } from "@/lib/format-date";
+import { ComingSoon } from "@/components/ComingSoon";
+import { isPublicBookingEnabled } from "@/lib/public-booking";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +17,7 @@ export default async function BookingPage({
   params: Promise<{ categoryId: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
+  if (!isPublicBookingEnabled()) return <ComingSoon />;
   const { categoryId } = await params;
   const { error } = await searchParams;
   const data = await getCategoryForBooking(categoryId);

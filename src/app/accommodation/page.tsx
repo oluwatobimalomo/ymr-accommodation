@@ -4,11 +4,14 @@ import { AutoSubmitSelect } from "@/components/AutoSubmitSelect";
 import { listActiveLodges } from "@/lib/booking/queries";
 import { formatNaira } from "@/lib/format-currency";
 import { SavedBagNotice } from "@/components/SavedBagNotice";
+import { ComingSoon } from "@/components/ComingSoon";
+import { isPublicBookingEnabled } from "@/lib/public-booking";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Accommodation" };
 
 export default async function AccommodationPage({ searchParams }: { searchParams: Promise<{ q?: string; sort?: string }> }) {
+  if (!isPublicBookingEnabled()) return <ComingSoon />;
   const [{ q, sort }, allLodges] = await Promise.all([searchParams, listActiveLodges()]);
   const query = q?.trim().toLocaleLowerCase() ?? "";
   const lodges = allLodges

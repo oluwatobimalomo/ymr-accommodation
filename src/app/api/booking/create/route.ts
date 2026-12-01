@@ -3,9 +3,11 @@ import { isSameOrigin } from "@/lib/auth/origin";
 import { createBooking, InventoryUnavailableError, type OccupantInput } from "@/lib/booking/create-booking";
 import { initializeTransaction } from "@/lib/payments/paystack";
 import { safeErrorMessage } from "@/lib/safe-error";
+import { isPublicBookingEnabled } from "@/lib/public-booking";
 
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Bad origin" }, { status: 403 });
+  if (!isPublicBookingEnabled()) return NextResponse.redirect(new URL("/", request.url), 303);
 
   const form = await request.formData();
   const categoryId = String(form.get("categoryId") ?? "");

@@ -3,9 +3,11 @@ import { isSameOrigin } from "@/lib/auth/origin";
 import { createBookingOrder, InventoryUnavailableError, type OccupantInput } from "@/lib/booking/create-booking";
 import { initializeTransaction } from "@/lib/payments/paystack";
 import { safeErrorMessage } from "@/lib/safe-error";
+import { isPublicBookingEnabled, PUBLIC_BOOKING_PAUSED_MESSAGE } from "@/lib/public-booking";
 
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Bad origin" }, { status: 403 });
+  if (!isPublicBookingEnabled()) return NextResponse.json({ error: PUBLIC_BOOKING_PAUSED_MESSAGE }, { status: 503, headers: { "Cache-Control": "no-store" } });
   let stage = "validating checkout";
   try {
     // Do not create a pending hold when there is no payment path for the user

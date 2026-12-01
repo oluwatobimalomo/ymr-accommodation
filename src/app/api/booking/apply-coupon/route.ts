@@ -6,9 +6,11 @@ import { enforcePublicRateLimits } from "@/lib/auth/public-rate-limit";
 import { isSameOrigin } from "@/lib/auth/origin";
 import { quoteCoupon } from "@/lib/coupons/coupons";
 import { safeErrorMessage } from "@/lib/safe-error";
+import { isPublicBookingEnabled, PUBLIC_BOOKING_PAUSED_MESSAGE } from "@/lib/public-booking";
 
 export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Request could not be verified." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  if (!isPublicBookingEnabled()) return NextResponse.json({ error: PUBLIC_BOOKING_PAUSED_MESSAGE }, { status: 503, headers: { "Cache-Control": "no-store" } });
   try {
     const body = await request.json() as Record<string, unknown>;
     const code = typeof body.code === "string" ? body.code.trim() : "";
