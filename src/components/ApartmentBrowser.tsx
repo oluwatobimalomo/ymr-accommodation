@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Badge } from "@/components/Badge";
 import { ImageCarousel } from "@/components/ImageCarousel";
 import { formatNaira } from "@/lib/format-currency";
@@ -36,6 +37,8 @@ type ApartmentFilter = "ALL" | "PRIVATE" | "SHARED" | "AVAILABLE";
 const BAG_KEY = "ymr-accommodation-bag-v1";
 
 export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartments: ApartmentListing[]; lodgeName: string; lodgeSlug: string }) {
+  const searchParams = useSearchParams();
+  const shouldOpenBag = searchParams.has("openBag");
   const [liveApartments, setLiveApartments] = useState(apartments);
   const liveApartmentsRef = useRef(liveApartments);
   liveApartmentsRef.current = liveApartments;
@@ -163,9 +166,10 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
     return () => window.removeEventListener("ymr-open-bag", openBag);
   }, []);
   useEffect(() => {
-    if (!bagReady || !new URLSearchParams(window.location.search).has("openBag")) return;
+    if (!bagReady || !shouldOpenBag) return;
+    setCheckout(false);
     setBagOpen(true);
-  }, [bagReady]);
+  }, [bagReady, shouldOpenBag]);
 
   function addToBag(apartment: ApartmentListing) {
     const bedspaceIds = selectedBeds[apartment.id] ?? [];
@@ -255,7 +259,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
   }
 
   return <>
-    <div className="apartment-browser-toolbar">
+    {liveApartments.length > 0 && <div className="apartment-browser-toolbar">
       <div className="apartment-browser-tools">
         <button type="button" className="btn secondary bag-toggle" onClick={() => setBagOpen(true)} aria-label={`Open bag, ${bag.reduce((sum, item) => sum + item.quantity, 0)} items`}>
           <span aria-hidden="true">▱</span> Bag <span className="bag-count">{bag.reduce((sum, item) => sum + item.quantity, 0)}</span>
@@ -266,7 +270,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
           <span>{option.label}</span><span className="apartment-filter-count" aria-hidden="true">{option.count}</span>
         </button>)}
       </div>
-    </div>
+    </div>}
     <div className="grid accommodation-listing-grid">
       {visibleApartments.map((apartment) => {
         const overview = apartment.overviewFacilities.length ? apartment.overviewFacilities : apartment.facilities;

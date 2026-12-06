@@ -50,16 +50,12 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
         </form>
       )}
 
-      {allCategories.length === 0 ? (
-        <section className="stack">
-          <h2>Available Apartments</h2>
-          <p>No categories are open for booking here yet.</p>
-        </section>
-      ) : categories.length === 0 ? (
+      {allCategories.length > 0 && categories.length === 0 ? (
         <p>No apartments match “{q}”. Try another name.</p>
       ) : (
         <section className="stack apartment-sections">
           <h2>Available Apartments</h2>
+          {allCategories.length === 0 && <p>No categories are open for booking here yet.</p>}
           <ApartmentBrowser apartments={categories} lodgeName={lodge.name} lodgeSlug={lodge.slug} />
         </section>
       )}
