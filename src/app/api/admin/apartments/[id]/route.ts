@@ -1,7 +1,7 @@
 import { handleAdminAction } from "@/lib/admin-action";
-import { addBedspacesToRoom, addRoomToApartment, getApartmentDetail, setApartmentStatus, updateApartment, updateApartmentInventory } from "@/lib/inventory/apartments";
+import { addRoomToApartment, getApartmentDetail, setApartmentStatus, updateApartment, updateApartmentInventory } from "@/lib/inventory/apartments";
 import { setBedspaceStatus } from "@/lib/inventory/bedspaces";
-import { updateRoomBedspaceCount } from "@/lib/inventory/rooms";
+import { updateApartmentBedspaceCount } from "@/lib/inventory/rooms";
 import { filesToDataUris } from "@/lib/uploads";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -54,14 +54,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return;
     }
 
-    if (intent === "add-bedspaces") {
-      const roomId = String(form.get("roomId") ?? "");
-      await addBedspacesToRoom(actor, roomId, Number(form.get("addCount") ?? 0));
-      return;
-    }
-
     if (intent === "bedspace-count") {
-      await updateRoomBedspaceCount(actor, String(form.get("roomId") ?? ""), Number(form.get("bedspaceCount") ?? 0), "", id);
+      await updateApartmentBedspaceCount(actor, id, Number(form.get("bedspaceCount") ?? 0));
       return;
     }
 
@@ -72,7 +66,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     if (intent === "bedspace-status") {
       const bedspaceId = String(form.get("bedspaceId") ?? "");
-      const status = String(form.get("status")) as "AVAILABLE" | "BLOCKED" | "MAINTENANCE" | "RETIRED";
+      const status = String(form.get("status")) as "AVAILABLE" | "BLOCKED" | "MAINTENANCE";
       await setBedspaceStatus(actor, bedspaceId, status);
       return;
     }

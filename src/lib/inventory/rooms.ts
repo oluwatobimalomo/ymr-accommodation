@@ -139,7 +139,7 @@ export async function updateRoomCapacity(actor: Actor, roomId: string, capacity:
  * rows that bookings or audit history may reference. Reductions retire unused
  * bedspaces; increases create new, uniquely labelled bedspaces.
  */
-export async function updateRoomBedspaceCount(actor: Actor, roomId: string, capacity: number, reason?: string, expectedUnitId?: string) {
+export async function updateApartmentBedspaceCount(actor: Actor, unitId: string, capacity: number, reason?: string) {
   authorize(actor, "inventory.write");
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 200) {
     throw new Error("Bedspaces must be a whole number from 1 to 200.");
@@ -147,74 +147,71 @@ export async function updateRoomBedspaceCount(actor: Actor, roomId: string, capa
 
   const db = getDb();
   return db.transaction(async (tx) => {
-    const [before] = await tx.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
-    if (!before) throw new Error("That room could not be found.");
-    if (expectedUnitId && before.unitId !== expectedUnitId) throw new Error("That room does not belong to this apartment.");
+    const apartmentRooms = await tx.select().from(rooms).where(eq(rooms.unitId, unitId)).for("update");
+    if (apartmentRooms.length === 0) throw new Error("This apartment has no rooms to update.");
 
-    const allBedspaces = await tx.select().from(bedspaces).where(eq(bedspaces.roomId, roomId));
-    if (allBedspaces.length === 0) {
-      throw new Error("This room has no bedspaces yet. Use the room capacity field or add its first bedspace.");
-    }
+    for (const before of apartmentRooms) {
+      const allBedspaces = await tx.select().from(bedspaces).where(eq(bedspaces.roomId, before.id)).for("update");
+      const active = allBedspaces.filter((space) => space.status !== "RETIRED");
+      const delta = capacity - active.length;
+      if (delta === 0) continue;
 
-    const active = allBedspaces.filter((space) => space.status !== "RETIRED");
-    const delta = capacity - active.length;
-    if (delta === 0) return before;
-
-    if (delta > 0) {
-      const usedLetters = new Set(allBedspaces.map((space) => space.letter.toUpperCase()));
-      const nextLetter = (index: number) => {
-        let value = index + 1;
-        let label = "";
-        while (value > 0) {
-          value -= 1;
-          label = String.fromCharCode(65 + (value % 26)) + label;
-          value = Math.floor(value / 26);
+      if (delta > 0) {
+        const usedLetters = new Set(allBedspaces.map((space) => space.letter.toUpperCase()));
+        const nextLetter = (index: number) => {
+          let value = index + 1;
+          let label = "";
+          while (value > 0) {
+            value -= 1;
+            label = String.fromCharCode(65 + (value % 26)) + label;
+            value = Math.floor(value / 26);
+          }
+          return label;
+        };
+        const additions: Array<{ roomId: string; letter: string }> = [];
+        let index = 0;
+        while (additions.length < delta) {
+          const letter = nextLetter(index++);
+          if (!usedLetters.has(letter)) {
+            usedLetters.add(letter);
+            additions.push({ roomId: before.id, letter });
+          }
         }
-        return label;
-      };
-      const additions: Array<{ roomId: string; letter: string }> = [];
-      let index = 0;
-      while (additions.length < delta) {
-        const letter = nextLetter(index++);
-        if (!usedLetters.has(letter)) {
-          usedLetters.add(letter);
-          additions.push({ roomId, letter });
+        await tx.insert(bedspaces).values(additions);
+      } else {
+        const candidates = active.filter((space) => space.status === "AVAILABLE" || space.status === "BLOCKED" || space.status === "MAINTENANCE");
+        const candidateIds = candidates.map((space) => space.id);
+        const now = new Date();
+        const [held, assigned] = candidateIds.length
+          ? await Promise.all([
+              tx.select({ id: inventoryHolds.bedspaceId }).from(inventoryHolds)
+                .where(and(inArray(inventoryHolds.bedspaceId, candidateIds), gt(inventoryHolds.expiresAt, now))),
+              tx.select({ id: bookingOccupants.bedspaceId }).from(bookingOccupants)
+                .innerJoin(bookings, eq(bookings.id, bookingOccupants.bookingId))
+                .where(and(inArray(bookingOccupants.bedspaceId, candidateIds), eq(bookings.paymentStatus, "PAID"), ne(bookings.accommodationStatus, "CANCELLED"))),
+            ])
+          : [[], []];
+        const unavailable = new Set([...held, ...assigned].map((row) => row.id).filter((id): id is string => id !== null));
+        const retireable = candidates.filter((space) => !unavailable.has(space.id));
+        if (retireable.length < -delta) {
+          throw new Error(`${before.name} has active bookings or holds on too many bedspaces to reduce every room to ${capacity}.`);
         }
+        const retiredIds = retireable.slice(-delta).map((space) => space.id);
+        await tx.update(bedspaces).set({ status: "RETIRED", updatedAt: new Date() }).where(inArray(bedspaces.id, retiredIds));
       }
-      await tx.insert(bedspaces).values(additions);
-    } else {
-      const candidates = active.filter((space) => space.status === "AVAILABLE" || space.status === "BLOCKED" || space.status === "MAINTENANCE");
-      const candidateIds = candidates.map((space) => space.id);
-      const now = new Date();
-      const [held, assigned] = candidateIds.length
-        ? await Promise.all([
-            tx.select({ id: inventoryHolds.bedspaceId }).from(inventoryHolds)
-              .where(and(inArray(inventoryHolds.bedspaceId, candidateIds), gt(inventoryHolds.expiresAt, now))),
-            tx.select({ id: bookingOccupants.bedspaceId }).from(bookingOccupants)
-              .innerJoin(bookings, eq(bookings.id, bookingOccupants.bookingId))
-              .where(and(inArray(bookingOccupants.bedspaceId, candidateIds), eq(bookings.paymentStatus, "PAID"), ne(bookings.accommodationStatus, "CANCELLED"))),
-          ])
-        : [[], []];
-      const unavailable = new Set([...held, ...assigned].map((row) => row.id).filter((id): id is string => id !== null));
-      const retireable = candidates.filter((space) => !unavailable.has(space.id));
-      if (retireable.length < -delta) {
-        throw new Error("The room has active bookings or holds on too many bedspaces to reduce its capacity by that amount.");
-      }
-      const retiredIds = retireable.slice(-delta).map((space) => space.id);
-      await tx.update(bedspaces).set({ status: "RETIRED", updatedAt: new Date() }).where(inArray(bedspaces.id, retiredIds));
-    }
 
-    const [after] = await tx.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
-    await recordAudit(tx, {
-      actor,
-      action: "inventory.room_capacity_changed",
-      entityType: "room",
-      entityId: roomId,
-      before,
-      after,
-      reason,
-    });
-    return after;
+      const [after] = await tx.select().from(rooms).where(eq(rooms.id, before.id)).limit(1);
+      await recordAudit(tx, {
+        actor,
+        action: "inventory.room_capacity_changed",
+        entityType: "room",
+        entityId: before.id,
+        before,
+        after,
+        reason,
+      });
+    }
+    return { unitId, bedspacesPerRoom: capacity, roomsUpdated: apartmentRooms.length };
   });
 }
 

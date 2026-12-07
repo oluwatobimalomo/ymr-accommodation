@@ -31,6 +31,9 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = 
   const totalSpaces = rooms.reduce((total, room) => total + room.bedspaceList.filter((space) => space.status !== "RETIRED").length, 0);
   const availableSpaces = rooms.reduce((total, room) => total + room.bedspaceList.filter((space) => space.status === "AVAILABLE").length, 0);
   const needsAttention = rooms.reduce((total, room) => total + room.bedspaceList.filter((space) => space.status !== "AVAILABLE").length, 0);
+  const bedspacesPerRoom = rooms.map((room) => room.bedspaceList.filter((space) => space.status !== "RETIRED").length);
+  const roomsHaveSameCapacity = bedspacesPerRoom.length === 0 || bedspacesPerRoom.every((count) => count === bedspacesPerRoom[0]);
+  const commonBedspaceCount = roomsHaveSameCapacity && bedspacesPerRoom.length ? bedspacesPerRoom[0] : null;
 
   function updateSearch(value: string) {
     setSearch(value);
@@ -53,12 +56,12 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = 
         </div>
       </header>
 
-      <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-add-form">
-        <input type="hidden" name="intent" value="add-room" />
-        <div><strong>Add a room</strong><span>Choose how many bedspaces to create with it.</span></div>
-        <label className="field" htmlFor="new-room-bedspaces"><span>Bedspaces</span><input id="new-room-bedspaces" name="bedspaceCount" type="number" min="1" defaultValue={4} required /></label>
-        <button className="btn secondary" type="submit">Add room</button>
-      </form>
+      {canEditInventory ? <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-add-form">
+        <div><strong>Bedspaces per room</strong><span>Every room in this apartment will have the same number.</span>{!roomsHaveSameCapacity && <span>Rooms currently differ. Choose the count to apply to all of them.</span>}</div>
+        <label className="field" htmlFor="apartment-bedspaces-per-room"><span>Number of bedspaces</span><input id="apartment-bedspaces-per-room" name="bedspaceCount" type="number" min="1" max="200" defaultValue={commonBedspaceCount ?? ""} placeholder={roomsHaveSameCapacity ? "Enter a count" : "Mixed counts"} required /></label>
+        {canEditInventory && rooms.length > 0 && <button className="btn secondary" type="submit" name="intent" value="bedspace-count">Apply to all rooms</button>}
+        {canEditInventory && roomsHaveSameCapacity && <button className="btn" type="submit" name="intent" value="add-room">Add room</button>}
+      </form> : <p className="listing-meta">{roomsHaveSameCapacity ? `Every room has ${commonBedspaceCount ?? 0} bedspaces.` : "Rooms in this apartment currently have different bedspace counts."}</p>}
 
       <div className="room-manager-workspace">
         <section className="room-browser-panel" aria-label="Room list">
@@ -88,20 +91,10 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = 
             {selectedRoom.bedspaceList.length ? selectedRoom.bedspaceList.map((space) => <div className={`room-inspector-bed is-${space.status.toLowerCase()}`} key={space.id}><strong>{space.letter}</strong><span>{STATUS_LABEL[space.status]}</span></div>) : <p className="room-manager-empty">This room has no bedspaces yet.</p>}
           </div>
           <div className="room-inspector-actions">
-            {canEditInventory && <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-action-form">
-              <input type="hidden" name="intent" value="bedspace-count" /><input type="hidden" name="roomId" value={selectedRoom.room.id} />
-              <label className="field" htmlFor={`bedspaceCount-${selectedRoom.room.id}`}><span>Bedspaces in this room</span><input id={`bedspaceCount-${selectedRoom.room.id}`} name="bedspaceCount" type="number" min="1" max="200" defaultValue={selectedRoom.bedspaceList.filter((space) => space.status !== "RETIRED").length} required /></label>
-              <button className="btn secondary" type="submit">Save bedspace count</button>
-            </form>}
-            <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-action-form">
-              <input type="hidden" name="intent" value="add-bedspaces" /><input type="hidden" name="roomId" value={selectedRoom.room.id} />
-              <label className="field" htmlFor={`addCount-${selectedRoom.room.id}`}><span>Add bedspaces</span><input id={`addCount-${selectedRoom.room.id}`} name="addCount" type="number" min="1" defaultValue={1} required /></label>
-              <button className="btn secondary" type="submit">Add spaces</button>
-            </form>
-            {selectedRoom.bedspaceList.length > 0 && <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-action-form room-status-form">
+            {selectedRoom.bedspaceList.length > 0 && canEditInventory && <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-action-form room-status-form">
               <input type="hidden" name="intent" value="bedspace-status" />
               <label className="field" htmlFor="room-bedspace-status-target"><span>Update a bedspace</span><select id="room-bedspace-status-target" name="bedspaceId">{selectedRoom.bedspaceList.map((space) => <option key={space.id} value={space.id}>{space.letter} · {STATUS_LABEL[space.status]}</option>)}</select></label>
-              <label className="field" htmlFor="room-bedspace-new-status"><span>New status</span><select id="room-bedspace-new-status" name="status" defaultValue="AVAILABLE">{Object.entries(STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              <label className="field" htmlFor="room-bedspace-new-status"><span>New status</span><select id="room-bedspace-new-status" name="status" defaultValue="AVAILABLE">{Object.entries(STATUS_LABEL).filter(([value]) => value !== "RETIRED").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
               <button className="btn secondary" type="submit">Update status</button>
             </form>}
           </div>

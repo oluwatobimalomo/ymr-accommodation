@@ -19,6 +19,7 @@ import {
 } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { authorize, type Actor } from "@/lib/authz/authorize";
+import { updateApartmentBedspaceCount } from "@/lib/inventory/rooms";
 
 /**
  * "Apartment" is the simplified admin-facing concept this module builds on
@@ -559,27 +560,16 @@ export async function deleteApartment(actor: Actor, unitId: string) {
   });
 }
 
-/** Adds more bedspaces to an existing shared apartment (e.g. Room 1 gains letters E, F). */
-/** Adds more bedspaces to one specific room within an apartment (a room may not be the apartment's only one, now that apartments can have many rooms). */
+/** Legacy helper: increase the apartment-wide count so every room stays aligned. */
 export async function addBedspacesToRoom(actor: Actor, roomId: string, count: number) {
   authorize(actor, "inventory.write");
-  if (count < 1) throw new Error("Enter at least 1 bedspace to add.");
+  if (!Number.isInteger(count) || count < 1) throw new Error("Enter at least 1 bedspace to add.");
   const db = getDb();
-  return db.transaction(async (tx) => {
-    const [room] = await tx.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
-    if (!room) throw new Error("That room could not be found.");
-    const existing = await tx.select().from(bedspaces).where(eq(bedspaces.roomId, roomId));
-    const startIndex = existing.length;
-    const values = Array.from({ length: count }, (_, i) => ({ roomId, letter: bedspaceLabelForIndex(startIndex + i) }));
-    await tx.insert(bedspaces).values(values);
-    await recordAudit(tx, {
-      actor,
-      action: "inventory.bedspaces_added",
-      entityType: "room",
-      entityId: roomId,
-      after: { added: count },
-    });
-  });
+  const [room] = await db.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
+  if (!room) throw new Error("That room could not be found.");
+  const spaces = await db.select().from(bedspaces).where(eq(bedspaces.roomId, roomId));
+  const activeCount = spaces.filter((space) => space.status !== "RETIRED").length;
+  return updateApartmentBedspaceCount(actor, room.unitId, activeCount + count, "Legacy add-bedspaces request");
 }
 
 /** Adds a whole new room to an existing shared apartment, e.g. going from 189 to 190 rooms without recreating the apartment. */
@@ -594,6 +584,13 @@ export async function addRoomToApartment(actor: Actor, unitId: string, bedspaceC
     if (!category) throw new Error("That apartment's category could not be found.");
 
     const existingRooms = await tx.select().from(rooms).where(eq(rooms.unitId, unitId));
+    for (const existingRoom of existingRooms) {
+      const existingBedspaces = await tx.select().from(bedspaces).where(eq(bedspaces.roomId, existingRoom.id));
+      const currentCount = existingBedspaces.filter((space) => space.status !== "RETIRED").length;
+      if (currentCount !== bedspaceCount) {
+        throw new Error("Apply one bedspace count to all rooms in this apartment before adding another room.");
+      }
+    }
     const nextIndex = existingRooms.length + 1;
     const [room] = await tx
       .insert(rooms)

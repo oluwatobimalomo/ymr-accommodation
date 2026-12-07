@@ -82,21 +82,6 @@ export default async function RoomDetailPage({
           </form>
         </div>
       )}
-      {canWrite && hasBedspaces && (
-        <div className="card stack">
-          <h2>Bedspaces and capacity</h2>
-          <p>Set how many people this room can take. Reducing the number retires unused bedspaces; bedspaces with active bookings or holds are protected.</p>
-          <form method="post" action={`/api/admin/rooms/${room.id}`} className="stack">
-            <input type="hidden" name="intent" value="bedspace-count" />
-            <div className="field">
-              <label htmlFor="bedspace-capacity">Number of bedspaces</label>
-              <input id="bedspace-capacity" name="capacity" type="number" min="1" max="200" defaultValue={room.capacity} required />
-            </div>
-            <button className="btn secondary" type="submit">Save bedspace count</button>
-          </form>
-        </div>
-      )}
-
       {canBlock && (
         <div className="card stack">
           <h2>Status</h2>
@@ -131,21 +116,6 @@ export default async function RoomDetailPage({
         </div>
       )}
 
-      {canWrite && (
-        <div className="card stack">
-          <h2>Add a bedspace</h2>
-          <form method="post" action={`/api/admin/bedspaces?roomId=${room.id}`} className="stack">
-            <div className="field">
-              <label htmlFor="letter">Letter</label>
-              <input id="letter" name="letter" required maxLength={4} placeholder="A" style={{ maxWidth: "120px" }} />
-            </div>
-            <button className="btn" type="submit">
-              Add bedspace
-            </button>
-          </form>
-        </div>
-      )}
-
       {canBlock && bedspaces.length > 0 && (
         <div className="card stack">
           <h2>Change a bedspace&rsquo;s status</h2>
@@ -158,7 +128,6 @@ export default async function RoomDetailPage({
                   <option value="AVAILABLE">Available</option>
                   <option value="BLOCKED">Blocked</option>
                   <option value="MAINTENANCE">Maintenance</option>
-                  <option value="RETIRED">Retired</option>
                 </select>
               </div>
               <button className="btn secondary" type="submit">

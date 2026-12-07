@@ -15,7 +15,6 @@ const successNoticeByIntent: Record<string, string> = {
   inventory: "inventory-saved",
   facilities: "facilities-saved",
   beds: "beds-saved",
-  "add-bedspaces": "bedspaces-added",
   "add-room": "room-added",
   "bedspace-status": "status-updated",
   pricing: "pricing-saved",

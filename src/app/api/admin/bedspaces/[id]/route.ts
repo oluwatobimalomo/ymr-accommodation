@@ -10,7 +10,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await setBedspaceStatus(
       actor,
       id,
-      String(form.get("status")) as "AVAILABLE" | "BLOCKED" | "MAINTENANCE" | "RETIRED",
+      String(form.get("status")) as "AVAILABLE" | "BLOCKED" | "MAINTENANCE",
       String(form.get("reason") ?? "") || undefined,
     );
   });
