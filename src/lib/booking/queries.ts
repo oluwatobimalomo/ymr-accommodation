@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, min, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, min, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import {
   accommodationCategories,
@@ -116,7 +116,7 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
     roomName: rooms.name,
     roomGender: rooms.genderRestriction,
   }).from(accommodationUnits).innerJoin(rooms, eq(rooms.unitId, accommodationUnits.id)).innerJoin(bedspaces, eq(bedspaces.roomId, rooms.id))
-    .where(and(inArray(accommodationUnits.categoryId, categoryIds), eq(accommodationUnits.status, "ACTIVE"), eq(rooms.status, "ACTIVE"))) : [];
+    .where(and(inArray(accommodationUnits.categoryId, categoryIds), eq(accommodationUnits.status, "ACTIVE"), eq(rooms.status, "ACTIVE"), ne(bedspaces.status, "RETIRED"))) : [];
   const candidateBedspaceIds = bedspaceRows.map((bedspace) => bedspace.bedspaceId);
   const [paidAssignments, heldBedspaces] = await Promise.all([
     candidateBedspaceIds.length ? db.select({ bedspaceId: bookingOccupants.bedspaceId }).from(bookingOccupants).innerJoin(bookings, eq(bookings.id, bookingOccupants.bookingId))

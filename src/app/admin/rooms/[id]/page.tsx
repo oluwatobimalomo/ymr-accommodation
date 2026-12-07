@@ -104,7 +104,7 @@ export default async function RoomDetailPage({
 
       <h2>Bedspaces</h2>
       {bedspaces.length === 0 ? (
-        <p>No bedspaces yet. Add letters below (A, B, C...) for a shared room.</p>
+        <p>No bedspaces yet. Set the bedspace count in the apartment editor to add numbered spaces across its rooms.</p>
       ) : (
         <div className="bed-row">
           {bedspaces.map((b) => (

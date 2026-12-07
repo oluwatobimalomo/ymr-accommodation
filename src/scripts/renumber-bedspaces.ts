@@ -16,7 +16,7 @@ async function main() {
   const pool = new Pool({ connectionString: url, max: 1 });
   const db = drizzle({ client: pool, schema });
 
-  const { roomsChanged, bedspacesChanged } = await renumberAllBedspaces(db);
+  const { roomsChanged, bedspacesChanged } = await db.transaction((tx) => renumberAllBedspaces(tx));
   console.log(`Renumbered bedspaces in ${roomsChanged} room(s), ${bedspacesChanged} bedspace(s) touched.`);
   await pool.end();
 }

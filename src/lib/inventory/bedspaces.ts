@@ -18,7 +18,7 @@ import { authorize, type Actor } from "@/lib/authz/authorize";
 export async function createBedspace(actor: Actor, roomId: string, letter: string) {
   authorize(actor, "inventory.write");
   const normalized = letter.trim().toUpperCase();
-  if (!/^[A-Z0-9]{1,4}$/.test(normalized)) throw new Error("Bedspace letter must be 1-4 letters or numbers (e.g. A, B, 1).");
+  if (!/^[1-9]\d{0,3}$/.test(normalized)) throw new Error("Bedspace number must be between 1 and 9999.");
   const db = getDb();
   return db.transaction(async (tx) => {
     const [room] = await tx.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);

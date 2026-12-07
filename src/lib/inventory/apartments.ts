@@ -20,6 +20,7 @@ import {
 import { recordAudit } from "@/lib/audit";
 import { authorize, type Actor } from "@/lib/authz/authorize";
 import { updateApartmentBedspaceCount } from "@/lib/inventory/rooms";
+import { renumberBedspacesInRoom } from "@/lib/inventory/renumber";
 
 /**
  * "Apartment" is the simplified admin-facing concept this module builds on
@@ -52,8 +53,8 @@ export interface CreateApartmentInput {
   bedspaceCount?: number;
   /**
    * Number of identical rooms to create under this one apartment, each with
-   * `bedspaceCount` bedspaces of its own (independently lettered A, B, C...
-   * within each room). Defaults to 1. This is what makes something like
+   * `bedspaceCount` bedspaces of its own (numbered 1, 2, 3... within each
+   * room). Defaults to 1. This is what makes something like
    * "190 rooms of 4 bedspaces" a single submission instead of 190 separate
    * ones - all 190 rooms share one category, one price, one listing.
    */
@@ -380,6 +381,9 @@ export async function updateApartmentInventory(actor: Actor, unitId: string, inp
         let next = 1;
         const values = Array.from({ length: input.stock - spaces.length }, () => { while (used.has(next)) next++; const letter = String(next); used.add(next++); return { roomId: targetRoom.id, letter }; });
         await tx.insert(bedspaces).values(values);
+      }
+      for (const roomId of new Set(roomsForCategory.map((room) => room.id))) {
+        await renumberBedspacesInRoom(tx, roomId);
       }
     }
     await tx.update(accommodationCategories).set({ defaultPriceMinor: Math.round(input.priceNaira * 100), minOrderQuantity: input.minOrder, maxOrderQuantity: input.maxOrder, lowStockAlert: input.lowStockAlert, status: input.listed ? "ACTIVE" : "INACTIVE", updatedAt: new Date() }).where(eq(accommodationCategories.id, category.id));

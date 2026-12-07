@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import { accommodationCategories, accommodationUnits, bedspaces, bookingOccupants, bookings, inventoryHolds, rooms } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { authorize, type Actor } from "@/lib/authz/authorize";
+import { renumberBedspacesInRoom } from "@/lib/inventory/renumber";
 
 export interface CreateRoomInput {
   unitId: string;
@@ -154,26 +155,19 @@ export async function updateApartmentBedspaceCount(actor: Actor, unitId: string,
       const allBedspaces = await tx.select().from(bedspaces).where(eq(bedspaces.roomId, before.id)).for("update");
       const active = allBedspaces.filter((space) => space.status !== "RETIRED");
       const delta = capacity - active.length;
-      if (delta === 0) continue;
+      if (delta === 0) {
+        await renumberBedspacesInRoom(tx, before.id);
+        continue;
+      }
 
       if (delta > 0) {
-        const usedLetters = new Set(allBedspaces.map((space) => space.letter.toUpperCase()));
-        const nextLetter = (index: number) => {
-          let value = index + 1;
-          let label = "";
-          while (value > 0) {
-            value -= 1;
-            label = String.fromCharCode(65 + (value % 26)) + label;
-            value = Math.floor(value / 26);
-          }
-          return label;
-        };
+        const usedLabels = new Set(allBedspaces.map((space) => space.letter.trim()));
         const additions: Array<{ roomId: string; letter: string }> = [];
-        let index = 0;
+        let number = 1;
         while (additions.length < delta) {
-          const letter = nextLetter(index++);
-          if (!usedLetters.has(letter)) {
-            usedLetters.add(letter);
+          const letter = String(number++);
+          if (!usedLabels.has(letter)) {
+            usedLabels.add(letter);
             additions.push({ roomId: before.id, letter });
           }
         }
@@ -199,6 +193,8 @@ export async function updateApartmentBedspaceCount(actor: Actor, unitId: string,
         const retiredIds = retireable.slice(-delta).map((space) => space.id);
         await tx.update(bedspaces).set({ status: "RETIRED", updatedAt: new Date() }).where(inArray(bedspaces.id, retiredIds));
       }
+
+      await renumberBedspacesInRoom(tx, before.id);
 
       const [after] = await tx.select().from(rooms).where(eq(rooms.id, before.id)).limit(1);
       await recordAudit(tx, {

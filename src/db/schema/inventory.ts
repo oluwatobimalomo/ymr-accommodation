@@ -128,8 +128,9 @@ export const rooms = pgTable("rooms", {
 });
 
 /**
- * The individually bookable unit of shared inventory. `letter` is unique
- * within its room (A, B, C...). Never hard-deleted once a booking could
+ * The individually bookable unit of shared inventory. `letter` stores the
+ * sequential numeric label (1, 2, 3...) and is unique within its room.
+ * Never hard-deleted once a booking could
  * reference it — retire instead (status RETIRED).
  */
 export const bedspaces = pgTable("bedspaces", {

@@ -10,6 +10,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
+    "db:renumber-bedspaces": "tsx src/scripts/renumber-bedspaces.ts",
     "db:seed": "tsx src/scripts/seed.ts"
   },
   "dependencies": {
