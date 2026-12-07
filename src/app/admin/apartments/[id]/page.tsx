@@ -39,8 +39,9 @@ export default async function ApartmentDetailPage({
   const lodge = await getLodge(category.lodgeId);
   const inventory = await getApartmentInventory(id);
   const orders = tab === "orders" ? (await getApartmentOrders(actor, id) ?? []) : [];
-  const allFacilities = category.mode === "PRIVATE" ? (await listFacilities()).filter((facility) => facility.name.trim().toLowerCase() !== "bed") : [];
+  const allFacilities = (await listFacilities()).filter((facility) => !["bed", "air conditioning"].includes(facility.name.trim().toLowerCase()));
   const canWrite = can(actor, "inventory.write");
+  const canManageCapacity = can(actor, "capacity.write");
   return (
     <div className="stack admin-page apartment-admin-page">
       <Link className="back-link" href={`/admin/lodges/${category.lodgeId}`}>&larr; {lodge?.name ?? "Lodge"}</Link>
@@ -84,6 +85,10 @@ export default async function ApartmentDetailPage({
             <label htmlFor="name">Name</label>
             <input id="name" name="name" defaultValue={unit.name} required />
           </div>
+          <div className="field">
+            <label htmlFor="description">Overview description</label>
+            <textarea id="description" name="description" rows={4} maxLength={1000} defaultValue={unit.description} placeholder="A short description guests will see on the apartment listing." />
+          </div>
           <ApartmentStayDates checkInDate={category.checkInDate} checkOutDate={category.checkOutDate} />
           <button className="btn" type="submit">
             Save
@@ -110,7 +115,7 @@ export default async function ApartmentDetailPage({
         </form>
       </section>
 
-      {category.mode === "PRIVATE" && allFacilities.length > 0 && (
+      {allFacilities.length > 0 && (
         <section className="card stack apartment-customize-amenities">
           <div className="apartment-customize-section-heading"><span className="eyebrow">What guests get</span><h2>Amenities</h2></div>
           <ApartmentAmenitiesForm action={`/api/admin/apartments/${unit.id}`} facilities={allFacilities} initialFacilityIds={facilityIds} initialOverviewIds={overviewFacilityIds} />
@@ -147,7 +152,7 @@ export default async function ApartmentDetailPage({
         </form>
       </section>
 
-      {category.mode === "SHARED" && <ApartmentRoomInventory apartmentId={unit.id} rooms={detail.rooms} />}
+      {category.mode === "SHARED" && <ApartmentRoomInventory apartmentId={unit.id} rooms={detail.rooms} canManageCapacity={canManageCapacity} />}
       </div>}
     </div>
   );

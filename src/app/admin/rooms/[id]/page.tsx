@@ -82,10 +82,19 @@ export default async function RoomDetailPage({
           </form>
         </div>
       )}
-      {hasBedspaces && (
-        <p>
-          <em>Capacity is set by this room&rsquo;s bedspaces and updates automatically.</em>
-        </p>
+      {canCapacity && hasBedspaces && (
+        <div className="card stack">
+          <h2>Bedspaces and capacity</h2>
+          <p>Set how many people this room can take. Reducing the number retires unused bedspaces; bedspaces with active bookings or holds are protected.</p>
+          <form method="post" action={`/api/admin/rooms/${room.id}`} className="stack">
+            <input type="hidden" name="intent" value="bedspace-count" />
+            <div className="field">
+              <label htmlFor="bedspace-capacity">Number of bedspaces</label>
+              <input id="bedspace-capacity" name="capacity" type="number" min="1" max="200" defaultValue={room.capacity} required />
+            </div>
+            <button className="btn secondary" type="submit">Save bedspace count</button>
+          </form>
+        </div>
       )}
 
       {canBlock && (

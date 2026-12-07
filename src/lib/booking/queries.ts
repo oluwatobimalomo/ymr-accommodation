@@ -76,7 +76,7 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
   const categoryIds = categoryRows.map((c) => c.id);
   const unitRows = categoryIds.length
     ? await db.select({
-      unitId: accommodationUnits.id, categoryId: accommodationUnits.categoryId,
+      unitId: accommodationUnits.id, categoryId: accommodationUnits.categoryId, description: accommodationUnits.description,
       images: sql<string[]>`COALESCE(ARRAY(SELECT CASE WHEN photo.image_value LIKE 'data:image/%' THEN '' ELSE photo.image_value END FROM unnest(${accommodationUnits.images}) WITH ORDINALITY AS photo(image_value, image_order) ORDER BY photo.image_order), ARRAY[]::text[])`,
       bedSpecifications: accommodationUnits.bedSpecifications, bedTypes: accommodationUnits.bedTypes, bedSizes: accommodationUnits.bedSizes,
     }).from(accommodationUnits).where(and(inArray(accommodationUnits.categoryId, categoryIds), eq(accommodationUnits.status, "ACTIVE")))
@@ -86,9 +86,9 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
     unitIds.length ? db.select({ unitId: unitFacilities.unitId, name: facilities.name }).from(unitFacilities).innerJoin(facilities, eq(facilities.id, unitFacilities.facilityId)).where(inArray(unitFacilities.unitId, unitIds)) : [],
     unitIds.length ? db.select({ unitId: unitOverviewFacilities.unitId, name: facilities.name }).from(unitOverviewFacilities).innerJoin(facilities, eq(facilities.id, unitOverviewFacilities.facilityId)).where(inArray(unitOverviewFacilities.unitId, unitIds)) : [],
   ]);
-  const unitByCategory = new Map<string, { image: string | null; images: string[]; bedSpecifications: string[]; bedTypes: string[]; bedSizes: string[]; facilities: string[]; overviewFacilities: string[] }>();
+  const unitByCategory = new Map<string, { image: string | null; images: string[]; description: string; bedSpecifications: string[]; bedTypes: string[]; bedSizes: string[]; facilities: string[]; overviewFacilities: string[] }>();
   for (const unit of unitRows) {
-    const current = unitByCategory.get(unit.categoryId) ?? { image: unit.images[0] ?? null, images: [], bedSpecifications: [], bedTypes: [], bedSizes: [], facilities: [], overviewFacilities: [] };
+    const current = unitByCategory.get(unit.categoryId) ?? { image: unit.images[0] ?? null, images: [], description: unit.description, bedSpecifications: [], bedTypes: [], bedSizes: [], facilities: [], overviewFacilities: [] };
     current.images.push(...unit.images.map((image, index) => image || `/api/public/units/${encodeURIComponent(unit.unitId)}/image?index=${index}`));
     current.bedSpecifications.push(...unit.bedSpecifications);
     current.bedTypes.push(...unit.bedTypes);
@@ -149,6 +149,7 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
     ...c,
     image: unitByCategory.get(c.id)?.image ?? undefined,
     images: unitByCategory.get(c.id)?.images ?? [],
+    description: unitByCategory.get(c.id)?.description ?? "",
     bedSpecifications: unitByCategory.get(c.id)?.bedSpecifications ?? [],
     bedTypes: [...new Set(unitByCategory.get(c.id)?.bedTypes ?? [])],
     bedSizes: [...new Set(unitByCategory.get(c.id)?.bedSizes ?? [])],
