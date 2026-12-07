@@ -439,6 +439,9 @@ export interface UpdateApartmentInput {
 
 export async function updateApartment(actor: Actor, unitId: string, input: UpdateApartmentInput) {
   authorize(actor, "inventory.write");
+  if (input.priceNaira !== undefined && (!Number.isFinite(input.priceNaira) || input.priceNaira <= 0)) {
+    throw new Error("Enter a valid price.");
+  }
   if (input.checkInDate !== undefined || input.checkOutDate !== undefined) validateStayDates(input.checkInDate, input.checkOutDate);
   const db = getDb();
   return db.transaction(async (tx) => {

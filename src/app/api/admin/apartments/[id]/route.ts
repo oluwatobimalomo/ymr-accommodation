@@ -71,9 +71,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return;
     }
 
+    const submittedPrice = form.get("priceNaira");
     await updateApartment(actor, id, {
       name: String(form.get("name") ?? ""),
-      priceNaira: Number(form.get("priceNaira") ?? 0),
+      ...(typeof submittedPrice === "string" && submittedPrice.trim() !== "" ? { priceNaira: Number(submittedPrice) } : {}),
       checkInDate: String(form.get("checkInDate") ?? ""),
       checkOutDate: String(form.get("checkOutDate") ?? ""),
     });
