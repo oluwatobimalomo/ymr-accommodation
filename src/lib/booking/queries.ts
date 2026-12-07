@@ -79,7 +79,7 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
       unitId: accommodationUnits.id, categoryId: accommodationUnits.categoryId,
       images: sql<string[]>`COALESCE(ARRAY(SELECT CASE WHEN photo.image_value LIKE 'data:image/%' THEN '' ELSE photo.image_value END FROM unnest(${accommodationUnits.images}) WITH ORDINALITY AS photo(image_value, image_order) ORDER BY photo.image_order), ARRAY[]::text[])`,
       bedSpecifications: accommodationUnits.bedSpecifications, bedTypes: accommodationUnits.bedTypes, bedSizes: accommodationUnits.bedSizes,
-    }).from(accommodationUnits).where(and(inArray(accommodationUnits.categoryId, categoryIds), eq(accommodationUnits.status, "ACTIVE")))
+    }).from(accommodationUnits).where(and(inArray(accommodationUnits.categoryId, categoryIds), eq(accommodationUnits.status, "ACTIVE"))).orderBy(accommodationUnits.createdAt, accommodationUnits.id)
     : [];
   const unitIds = unitRows.map((unit) => unit.unitId);
   const [facilityRows, overviewRows] = await Promise.all([
@@ -88,8 +88,11 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
   ]);
   const unitByCategory = new Map<string, { image: string | null; images: string[]; bedSpecifications: string[]; bedTypes: string[]; bedSizes: string[]; facilities: string[]; overviewFacilities: string[] }>();
   for (const unit of unitRows) {
-    const current = unitByCategory.get(unit.categoryId) ?? { image: unit.images[0] ?? null, images: [], bedSpecifications: [], bedTypes: [], bedSizes: [], facilities: [], overviewFacilities: [] };
-    current.images.push(...unit.images.map((image, index) => image || `/api/public/units/${encodeURIComponent(unit.unitId)}/image?index=${index}`));
+    const existing = unitByCategory.get(unit.categoryId);
+    const current = existing ?? { image: unit.images[0] ?? null, images: [], bedSpecifications: [], bedTypes: [], bedSizes: [], facilities: [], overviewFacilities: [] };
+    // Private listings may contain many identical sellable units. Their gallery
+    // is shared listing content, so use one representative unit's photos only.
+    if (!existing) current.images.push(...unit.images.map((image, index) => image || `/api/public/units/${encodeURIComponent(unit.unitId)}/image?index=${index}`));
     current.bedSpecifications.push(...unit.bedSpecifications);
     current.bedTypes.push(...unit.bedTypes);
     current.bedSizes.push(...unit.bedSizes);
