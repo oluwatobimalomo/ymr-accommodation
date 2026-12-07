@@ -66,32 +66,42 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bagDrawerRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    const sharedCategoryIds = apartments
+      .filter((apartment) => apartment.mode === "SHARED" && apartment.customerSelectsBedspace)
+      .map((apartment) => apartment.id);
+    if (sharedCategoryIds.length === 0) return;
     let active = true;
     let refreshing = false;
     const refreshAvailability = async () => {
       if (refreshing || document.visibilityState === "hidden") return;
       refreshing = true;
       try {
-        const refreshed = await Promise.all(liveApartmentsRef.current.map(async (apartment) => {
-          if (apartment.mode !== "SHARED" || !apartment.customerSelectsBedspace) return apartment;
-          const response = await fetch(`/api/booking/${encodeURIComponent(apartment.id)}/availability`, { cache: "no-store" });
-          if (!response.ok) return apartment;
-          const result = await response.json() as { bedspaces?: Array<{ id: string; status: ApartmentListing["bedspaceOptions"][number]["status"] }> };
-          const statuses = new Map((result.bedspaces ?? []).map((bedspace) => [bedspace.id, bedspace.status]));
+        const response = await fetch("/api/booking/availability", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ categoryIds: sharedCategoryIds }),
+        });
+        if (!response.ok) return;
+        const result = await response.json() as { availability?: Record<string, Array<{ id: string; status: ApartmentListing["bedspaceOptions"][number]["status"] }>> };
+        const refreshed = liveApartmentsRef.current.map((apartment) => {
+          const bedspaces = result.availability?.[apartment.id];
+          if (!bedspaces) return apartment;
+          const statuses = new Map(bedspaces.map((bedspace) => [bedspace.id, bedspace.status]));
           const bedspaceOptions = apartment.bedspaceOptions.map((option) => ({ ...option, status: statuses.get(option.id) ?? option.status }));
           return { ...apartment, bedspaceOptions, availableStock: bedspaceOptions.filter((option) => option.status === "AVAILABLE").length };
-        }));
+        });
         if (!active) return;
         setLiveApartments(refreshed);
         setSelected((current) => current ? refreshed.find((apartment) => apartment.id === current.id) ?? current : null);
       } catch { /* Checkout performs an authoritative availability check. */ }
       finally { refreshing = false; }
     };
-    void refreshAvailability();
-    const interval = window.setInterval(() => void refreshAvailability(), 20_000);
+    const interval = window.setInterval(() => void refreshAvailability(), 60_000);
     window.addEventListener("focus", refreshAvailability);
-    document.addEventListener("visibilitychange", refreshAvailability);
-    return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", refreshAvailability); document.removeEventListener("visibilitychange", refreshAvailability); };
+    const onVisibilityChange = () => { if (document.visibilityState === "visible") void refreshAvailability(); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", refreshAvailability); document.removeEventListener("visibilitychange", onVisibilityChange); };
   }, [apartments]);
   const getGuests = (item: CartItem) => guestsByCategory[item.categoryId] ?? Array.from({ length: item.quantity || item.bedspaceIds?.length || 1 }, () => ({ name: bookerName, gender: "" as const }));
   const itemAmount = (item: CartItem) => item.priceMinor * item.quantity;

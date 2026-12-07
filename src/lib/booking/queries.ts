@@ -87,7 +87,9 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
     unitIds.length ? db.select({ unitId: unitOverviewFacilities.unitId, name: facilities.name }).from(unitOverviewFacilities).innerJoin(facilities, eq(facilities.id, unitOverviewFacilities.facilityId)).where(inArray(unitOverviewFacilities.unitId, unitIds)) : [],
   ]);
   const unitByCategory = new Map<string, { image: string | null; images: string[]; bedSpecifications: string[]; bedTypes: string[]; bedSizes: string[]; facilities: string[]; overviewFacilities: string[] }>();
+  const unitCategoryById = new Map<string, string>();
   for (const unit of unitRows) {
+    unitCategoryById.set(unit.unitId, unit.categoryId);
     const existing = unitByCategory.get(unit.categoryId);
     const current = existing ?? { image: unit.images[0] ?? null, images: [], bedSpecifications: [], bedTypes: [], bedSizes: [], facilities: [], overviewFacilities: [] };
     // Private listings may contain many identical sellable units. Their gallery
@@ -101,8 +103,8 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
   for (const [rows, field] of [[facilityRows, "facilities"], [overviewRows, "overviewFacilities"]] as const) {
     for (const facility of rows) {
       if (facility.name.trim().toLowerCase() === "bed") continue;
-      const unit = unitRows.find((row) => row.unitId === facility.unitId);
-      const target = unit && unitByCategory.get(unit.categoryId);
+      const categoryId = unitCategoryById.get(facility.unitId);
+      const target = categoryId && unitByCategory.get(categoryId);
       if (target && !target[field].includes(facility.name)) target[field].push(facility.name);
     }
   }
@@ -129,9 +131,11 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
     const status = bedspace.bedspaceStatus !== "AVAILABLE" ? bedspace.bedspaceStatus as "BLOCKED" | "MAINTENANCE" | "RETIRED"
       : paidBedspaceIds.has(bedspace.bedspaceId) ? "OCCUPIED"
         : heldBedspaceIds.has(bedspace.bedspaceId) ? "HELD" : "AVAILABLE";
-    bedspacesByCategory.set(bedspace.categoryId, [...(bedspacesByCategory.get(bedspace.categoryId) ?? []), {
+    const categoryBedspaces = bedspacesByCategory.get(bedspace.categoryId) ?? [];
+    categoryBedspaces.push({
       id: bedspace.bedspaceId, letter: bedspace.bedspaceLetter, roomName: bedspace.roomName, genderRestriction: bedspace.roomGender, status,
-    }]);
+    });
+    bedspacesByCategory.set(bedspace.categoryId, categoryBedspaces);
   }
 
   // Each category maps to (usually) one apartment/unit in the simplified
@@ -212,14 +216,19 @@ export async function getCategoryForBooking(categoryId: string) {
     : [];
   const heldBedspaces = new Set(activeHolds.map((row) => row.bedspaceId!));
 
+  const bedspacesByRoom = new Map<string, typeof allBedspaces>();
+  for (const bedspace of allBedspaces) {
+    const roomBedspaces = bedspacesByRoom.get(bedspace.roomId) ?? [];
+    roomBedspaces.push(bedspace);
+    bedspacesByRoom.set(bedspace.roomId, roomBedspaces);
+  }
+
   return {
     category,
     lodge,
     rooms: allRooms.map((r) => ({
       ...r,
-      bedspaces: allBedspaces
-        .filter((b) => b.roomId === r.id)
-        .map((b) => ({
+      bedspaces: (bedspacesByRoom.get(r.id) ?? []).map((b) => ({
           ...b,
           status: b.status !== "AVAILABLE"
             ? b.status

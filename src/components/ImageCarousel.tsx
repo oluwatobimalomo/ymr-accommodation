@@ -55,7 +55,7 @@ export function ImageCarousel({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
       }}
     >
-      <img className={autoAdvanceMs > 0 ? "lodge-slideshow-image" : undefined} key={photos[index]} src={photos[index]} alt={`${alt}, photo ${index + 1} of ${photos.length}`} />
+      <img className={autoAdvanceMs > 0 ? "lodge-slideshow-image" : undefined} key={photos[index]} src={photos[index]} alt={`${alt}, photo ${index + 1} of ${photos.length}`} loading="lazy" decoding="async" />
       {photos.length > 1 && showControls && <>
         <button type="button" className="carousel-arrow previous" aria-label="Previous photo" onClick={(event) => { event.stopPropagation(); move(-1); }}>‹</button>
         <button type="button" className="carousel-arrow next" aria-label="Next photo" onClick={(event) => { event.stopPropagation(); move(1); }}>›</button>
