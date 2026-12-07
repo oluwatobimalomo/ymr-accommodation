@@ -41,7 +41,6 @@ export default async function ApartmentDetailPage({
   const orders = tab === "orders" ? (await getApartmentOrders(actor, id) ?? []) : [];
   const allFacilities = (await listFacilities()).filter((facility) => !["bed", "air conditioning"].includes(facility.name.trim().toLowerCase()));
   const canWrite = can(actor, "inventory.write");
-  const canManageCapacity = can(actor, "capacity.write");
   return (
     <div className="stack admin-page apartment-admin-page">
       <Link className="back-link" href={`/admin/lodges/${category.lodgeId}`}>&larr; {lodge?.name ?? "Lodge"}</Link>
@@ -84,10 +83,6 @@ export default async function ApartmentDetailPage({
           <div className="field">
             <label htmlFor="name">Name</label>
             <input id="name" name="name" defaultValue={unit.name} required />
-          </div>
-          <div className="field">
-            <label htmlFor="description">Overview description</label>
-            <textarea id="description" name="description" rows={4} maxLength={1000} defaultValue={unit.description} placeholder="A short description guests will see on the apartment listing." />
           </div>
           <ApartmentStayDates checkInDate={category.checkInDate} checkOutDate={category.checkOutDate} />
           <button className="btn" type="submit">
@@ -152,7 +147,7 @@ export default async function ApartmentDetailPage({
         </form>
       </section>
 
-      {category.mode === "SHARED" && <ApartmentRoomInventory apartmentId={unit.id} rooms={detail.rooms} canManageCapacity={canManageCapacity} />}
+      {category.mode === "SHARED" && <ApartmentRoomInventory apartmentId={unit.id} rooms={detail.rooms} canEditInventory={canWrite} />}
       </div>}
     </div>
   );

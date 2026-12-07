@@ -59,7 +59,6 @@ export default async function LodgeDetailPage({
                 {a.listingStatus !== "ACTIVE" && <Badge>Archived · hidden from booking</Badge>}
               </div>
               <p className="listing-meta">{a.mode === "PRIVATE" ? (/chalet/i.test(a.name) ? "Chalet" : /single\s*room|room/i.test(a.name) ? "Single Room" : "Private apartment") : "Shared accommodation"}</p>
-              {a.description && <p className="listing-meta">{a.description}</p>}
               {a.overviewFacilities.length > 0 && <p className="listing-meta"><strong>Some amenities:</strong> {a.overviewFacilities.map((name) => name.replace(/\bac\b/gi, "Air Conditioner")).join(", ")}</p>}
               {(a.bedTypes.length > 0 || a.bedSizes.length > 0) && <p className="listing-meta"><strong>{a.bedTypes.join(", ")}</strong>{a.bedSizes.length > 0 ? ` · ${a.bedSizes.join(", ")}` : ""}</p>}
               <p className="listing-price">

@@ -139,8 +139,8 @@ export async function updateRoomCapacity(actor: Actor, roomId: string, capacity:
  * rows that bookings or audit history may reference. Reductions retire unused
  * bedspaces; increases create new, uniquely labelled bedspaces.
  */
-export async function updateRoomBedspaceCount(actor: Actor, roomId: string, capacity: number, reason?: string) {
-  authorize(actor, "capacity.write");
+export async function updateRoomBedspaceCount(actor: Actor, roomId: string, capacity: number, reason?: string, expectedUnitId?: string) {
+  authorize(actor, "inventory.write");
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 200) {
     throw new Error("Bedspaces must be a whole number from 1 to 200.");
   }
@@ -149,6 +149,7 @@ export async function updateRoomBedspaceCount(actor: Actor, roomId: string, capa
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
     if (!before) throw new Error("That room could not be found.");
+    if (expectedUnitId && before.unitId !== expectedUnitId) throw new Error("That room does not belong to this apartment.");
 
     const allBedspaces = await tx.select().from(bedspaces).where(eq(bedspaces.roomId, roomId));
     if (allBedspaces.length === 0) {

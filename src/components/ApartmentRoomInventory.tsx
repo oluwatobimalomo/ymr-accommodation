@@ -16,7 +16,7 @@ const STATUS_LABEL: Record<BedspaceStatus, string> = {
 };
 const PAGE_SIZE = 8;
 
-export function ApartmentRoomInventory({ apartmentId, rooms, canManageCapacity = false }: { apartmentId: string; rooms: Room[]; canManageCapacity?: boolean }) {
+export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = false }: { apartmentId: string; rooms: Room[]; canEditInventory?: boolean }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState(rooms[0]?.room.id ?? "");
@@ -88,10 +88,10 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canManageCapacity =
             {selectedRoom.bedspaceList.length ? selectedRoom.bedspaceList.map((space) => <div className={`room-inspector-bed is-${space.status.toLowerCase()}`} key={space.id}><strong>{space.letter}</strong><span>{STATUS_LABEL[space.status]}</span></div>) : <p className="room-manager-empty">This room has no bedspaces yet.</p>}
           </div>
           <div className="room-inspector-actions">
-            {canManageCapacity && selectedRoom.bedspaceList.length > 0 && <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-action-form">
+            {canEditInventory && <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-action-form">
               <input type="hidden" name="intent" value="bedspace-count" /><input type="hidden" name="roomId" value={selectedRoom.room.id} />
-              <label className="field" htmlFor={`bedspaceCount-${selectedRoom.room.id}`}><span>Number of bedspaces</span><input id={`bedspaceCount-${selectedRoom.room.id}`} name="bedspaceCount" type="number" min="1" max="200" defaultValue={selectedRoom.bedspaceList.filter((space) => space.status !== "RETIRED").length} required /></label>
-              <button className="btn secondary" type="submit">Save capacity</button>
+              <label className="field" htmlFor={`bedspaceCount-${selectedRoom.room.id}`}><span>Bedspaces in this room</span><input id={`bedspaceCount-${selectedRoom.room.id}`} name="bedspaceCount" type="number" min="1" max="200" defaultValue={selectedRoom.bedspaceList.filter((space) => space.status !== "RETIRED").length} required /></label>
+              <button className="btn secondary" type="submit">Save bedspace count</button>
             </form>}
             <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-action-form">
               <input type="hidden" name="intent" value="add-bedspaces" /><input type="hidden" name="roomId" value={selectedRoom.room.id} />

@@ -61,7 +61,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     if (intent === "bedspace-count") {
-      await updateRoomBedspaceCount(actor, String(form.get("roomId") ?? ""), Number(form.get("bedspaceCount") ?? 0));
+      await updateRoomBedspaceCount(actor, String(form.get("roomId") ?? ""), Number(form.get("bedspaceCount") ?? 0), "", id);
       return;
     }
 
@@ -79,7 +79,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     await updateApartment(actor, id, {
       name: String(form.get("name") ?? ""),
-      description: String(form.get("description") ?? ""),
       priceNaira: Number(form.get("priceNaira") ?? 0),
       checkInDate: String(form.get("checkInDate") ?? ""),
       checkOutDate: String(form.get("checkOutDate") ?? ""),

@@ -82,7 +82,7 @@ export default async function RoomDetailPage({
           </form>
         </div>
       )}
-      {canCapacity && hasBedspaces && (
+      {canWrite && hasBedspaces && (
         <div className="card stack">
           <h2>Bedspaces and capacity</h2>
           <p>Set how many people this room can take. Reducing the number retires unused bedspaces; bedspaces with active bookings or holds are protected.</p>

@@ -192,7 +192,6 @@ export interface ApartmentSummary {
   unitId: string;
   categoryId: string;
   name: string;
-  description: string;
   mode: "PRIVATE" | "SHARED";
   priceMinor: number;
   pricingModel: "PER_UNIT" | "PER_PERSON";
@@ -216,7 +215,6 @@ export async function listApartmentsForLodge(lodgeId: string): Promise<Apartment
       unitId: accommodationUnits.id,
       categoryId: accommodationCategories.id,
       name: accommodationUnits.name,
-      description: accommodationUnits.description,
       mode: accommodationCategories.mode,
       priceMinor: accommodationCategories.defaultPriceMinor,
       pricingModel: accommodationCategories.pricingModel,
@@ -427,7 +425,6 @@ export async function getApartmentOrders(actor: Actor, unitId: string) {
 
 export interface UpdateApartmentInput {
   name?: string;
-  description?: string;
   priceNaira?: number;
   checkInDate?: string;
   checkOutDate?: string;
@@ -456,12 +453,11 @@ export async function updateApartment(actor: Actor, unitId: string, input: Updat
     const categoryUnits = await tx.select({ id: accommodationUnits.id }).from(accommodationUnits).where(eq(accommodationUnits.categoryId, unit.categoryId));
     const categoryUnitIds = categoryUnits.map((row) => row.id);
 
-    if (input.name !== undefined || input.description !== undefined || input.images !== undefined || input.bedSpecifications !== undefined || input.bedTypes !== undefined || input.bedSizes !== undefined) {
+    if (input.name !== undefined || input.images !== undefined || input.bedSpecifications !== undefined || input.bedTypes !== undefined || input.bedSizes !== undefined) {
       await tx
         .update(accommodationUnits)
         .set({
           ...(input.name !== undefined ? { name: input.name } : {}),
-          ...(input.description !== undefined ? { description: input.description } : {}),
           ...(input.images !== undefined ? { images: input.images } : {}),
           ...(input.bedSpecifications !== undefined ? { bedSpecifications: [...new Set(input.bedSpecifications)] } : {}),
           ...(input.bedTypes !== undefined ? { bedTypes: [...new Set(input.bedTypes)] } : {}),

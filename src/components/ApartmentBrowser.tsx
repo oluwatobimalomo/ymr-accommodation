@@ -10,7 +10,6 @@ import { formatStayRange } from "@/lib/format-date";
 export interface ApartmentListing {
   id: string;
   name: string;
-  description: string;
   mode: "PRIVATE" | "SHARED";
   pricingModel: "PER_UNIT" | "PER_PERSON";
   defaultPriceMinor: number;
@@ -283,7 +282,6 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
           <div className="listing-body">
             <div className="apartment-card-heading"><h3>{apartment.name}</h3><Badge tone="brand">{apartment.mode === "PRIVATE" ? "Private" : "Shared"}</Badge></div>
             {sameNameCount(apartment) > 1 && <p className="apartment-listing-identity">Option {sameNamePosition(apartment)} of {sameNameCount(apartment)} · Compare amenities, dates and availability below.</p>}
-            {apartment.description && <p className="listing-meta apartment-overview-description">{apartment.description}</p>}
             <div className="apartment-card-tags">
               {apartment.genderRestriction !== "ANY" && <Badge tone="navy">{apartment.genderRestriction === "MALE" ? "Male only" : "Female only"}</Badge>}
               {sharedCapacityLabel(apartment) && <Badge>{sharedCapacityLabel(apartment)}</Badge>}
@@ -307,7 +305,6 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
           <div className="apartment-detail-copy">
             <header className="apartment-detail-intro">
               <span className="eyebrow">{lodgeName}</span><h2>{selected.name}</h2>
-              {selected.description && <p className="apartment-overview-description">{selected.description}</p>}
               {sameNameCount(selected) > 1 && <p className="apartment-listing-identity">Option {sameNamePosition(selected)} of {sameNameCount(selected)} in this lodge</p>}
               <div className="badge-row"><Badge tone="brand">{selected.mode === "PRIVATE" ? "Private" : "Shared"}</Badge>{selected.genderRestriction !== "ANY" && <Badge>{selected.genderRestriction === "MALE" ? "Male only" : "Female only"}</Badge>}<span className={`apartment-availability ${selected.availableStock > 0 ? "is-available" : "is-sold-out"}`}><span aria-hidden="true" />{availabilityLabel(selected.availableStock, selected.mode)}</span></div>
             </header>
