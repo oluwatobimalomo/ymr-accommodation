@@ -31,10 +31,10 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = 
   const safePage = Math.min(page, pageCount - 1);
   const visibleRooms = filteredRooms.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
   const selectedRoom = rooms.find((room) => room.room.id === selectedId) ?? visibleRooms[0] ?? rooms[0];
+  const visibleBedspaces = selectedRoom?.bedspaceList.filter((space) => space.status !== "RETIRED") ?? [];
   const totalSpaces = rooms.reduce((total, room) => total + room.bedspaceList.filter((space) => space.status !== "RETIRED").length, 0);
   const availableSpaces = rooms.reduce((total, room) => total + room.bedspaceList.filter((space) => space.availability === "AVAILABLE").length, 0);
   const unavailableSpaces = totalSpaces - availableSpaces;
-  const retiredSpaces = rooms.reduce((total, room) => total + room.bedspaceList.filter((space) => space.status === "RETIRED").length, 0);
   const bedspacesPerRoom = rooms.map((room) => room.bedspaceList.filter((space) => space.status !== "RETIRED").length);
   const roomsHaveSameCapacity = bedspacesPerRoom.length === 0 || bedspacesPerRoom.every((count) => count === bedspacesPerRoom[0]);
   const commonBedspaceCount = roomsHaveSameCapacity && bedspacesPerRoom.length ? bedspacesPerRoom[0] : null;
@@ -57,7 +57,6 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = 
           <span><strong>{totalSpaces}</strong> total bedspaces</span>
           <span><strong>{availableSpaces}</strong> available</span>
           {unavailableSpaces > 0 && <span><strong>{unavailableSpaces}</strong> unavailable</span>}
-          {retiredSpaces > 0 && <span><strong>{retiredSpaces}</strong> retired</span>}
         </div>
       </header>
 
@@ -93,12 +92,12 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = 
         {selectedRoom ? <section className="room-inspector" aria-labelledby="selected-room-title">
           <header><div><span className="eyebrow">Selected room</span><h3 id="selected-room-title">{selectedRoom.room.name}</h3><p>{selectedRoom.bedspaceList.filter((space) => space.status !== "RETIRED").length} bedspaces · {selectedRoom.bedspaceList.filter((space) => space.availability === "AVAILABLE").length} available</p></div></header>
           <div className="room-inspector-beds" aria-label={`${selectedRoom.room.name} bedspaces`}>
-            {selectedRoom.bedspaceList.length ? selectedRoom.bedspaceList.map((space) => <div className={`room-inspector-bed is-${space.availability.toLowerCase()}`} key={space.id}><strong>{space.letter}</strong><span>{STATUS_LABEL[space.availability]}</span></div>) : <p className="room-manager-empty">This room has no bedspaces yet.</p>}
+            {visibleBedspaces.length ? visibleBedspaces.map((space) => <div className={`room-inspector-bed is-${space.availability.toLowerCase()}`} key={space.id}><strong>{space.letter}</strong><span>{STATUS_LABEL[space.availability]}</span></div>) : <p className="room-manager-empty">This room has no bedspaces yet.</p>}
           </div>
           <div className="room-inspector-actions">
-            {selectedRoom.bedspaceList.length > 0 && canEditInventory && <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-action-form room-status-form">
+            {visibleBedspaces.length > 0 && canEditInventory && <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-action-form room-status-form">
               <input type="hidden" name="intent" value="bedspace-status" />
-              <label className="field" htmlFor="room-bedspace-status-target"><span>Update a bedspace</span><select id="room-bedspace-status-target" name="bedspaceId">{selectedRoom.bedspaceList.map((space) => <option key={space.id} value={space.id}>{space.letter} · {STATUS_LABEL[space.availability]}</option>)}</select></label>
+              <label className="field" htmlFor="room-bedspace-status-target"><span>Update a bedspace</span><select id="room-bedspace-status-target" name="bedspaceId">{visibleBedspaces.map((space) => <option key={space.id} value={space.id}>{space.letter} · {STATUS_LABEL[space.availability]}</option>)}</select></label>
               <label className="field" htmlFor="room-bedspace-new-status"><span>New status</span><select id="room-bedspace-new-status" name="status" defaultValue="AVAILABLE">{EDITABLE_STATUS.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}</select></label>
               <button className="btn secondary" type="submit">Update status</button>
             </form>}
