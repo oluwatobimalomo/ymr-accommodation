@@ -1,5 +1,5 @@
 import { handleAdminAction } from "@/lib/admin-action";
-import { cancelBooking, checkInBooking, checkOutBooking, issueOccupantKey, updateKeyCustody } from "@/lib/booking/admin-queries";
+import { cancelBooking, checkInBooking, checkOutBooking, issueOccupantKey, markBookingRefunded, updateKeyCustody } from "@/lib/booking/admin-queries";
 import { reallocateOccupant } from "@/lib/booking/reallocation";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -13,6 +13,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (intent === "cancel") {
       await cancelBooking(actor, id, String(form.get("reason") ?? ""));
     }
+    if (intent === "record-refund") await markBookingRefunded(actor, id);
     if (intent === "check-in") await checkInBooking(actor, id, String(form.get("reason") ?? ""));
     if (intent === "check-out") await checkOutBooking(actor, id);
     if (intent === "reallocate") await reallocateOccupant(actor, id, String(form.get("occupantId") ?? ""), String(form.get("targetBedspaceId") ?? ""), String(form.get("reason") ?? ""));

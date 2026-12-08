@@ -1,8 +1,10 @@
 import { and, count, desc, eq, gte, inArray, isNull, lte, ne, sql, sum } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { accommodationCategories, bookingOccupants, bookingOrders, bookings, inventoryHolds, keyCustody, lodges, paymentTransactions, privateUnitAllocations } from "@/db/schema";
+import { accommodationCategories, bookingOccupants, bookingOrders, bookings, emailOutbox, inventoryHolds, keyCustody, lodges, paymentTransactions, privateUnitAllocations } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { authorize, authorizeAnyAssignedLodge, type Actor } from "@/lib/authz/authorize";
+import { bookingCancellationEmailMessage } from "@/lib/email/booking-cancellation-message";
+import { processPendingEmails } from "@/lib/email/outbox";
 
 export interface BookingListFilters { status?: string; lodgeId?: string; from?: string; to?: string; page?: string; all?: boolean }
 
@@ -220,4 +222,48 @@ export async function cancelBooking(actor: Actor, bookingId: string, reason?: st
       reason: reason ?? (before.paymentStatus === "PAID" ? "paid booking accommodation cancelled; refund remains separate" : undefined),
     });
   });
+}
+
+/** Record a manually completed Paystack refund and queue the customer email. */
+export async function markBookingRefunded(actor: Actor, bookingId: string) {
+  const db = getDb();
+  const changed = await db.transaction(async (tx) => {
+    const [row] = await tx.select({ booking: bookings, lodgeId: accommodationCategories.lodgeId }).from(bookings)
+      .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))
+      .where(eq(bookings.id, bookingId)).for("update").limit(1);
+    if (!row) throw new Error("That booking could not be found.");
+    authorize(actor, "payment.refund_record", { lodgeId: row.lodgeId });
+    const { booking } = row;
+    if (booking.paymentStatus === "REFUNDED" && booking.accommodationStatus === "CANCELLED") return false;
+    if (booking.isComplimentary || booking.paymentStatus !== "PAID") throw new Error("Only a paid booking can be marked as refunded.");
+    if (booking.accommodationStatus !== "CANCELLED") throw new Error("Cancel and release this booking before recording its refund.");
+
+    const content = await bookingCancellationEmailMessage(booking.bookerName);
+    const [after] = await tx.update(bookings).set({ paymentStatus: "REFUNDED", updatedAt: new Date() })
+      .where(eq(bookings.id, bookingId)).returning();
+    if (!after) throw new Error("The booking could not be updated.");
+    await tx.insert(emailOutbox).values({
+      dedupeKey: `booking-refund-confirmation:${booking.id}`,
+      recipientEmail: booking.bookerEmail,
+      subject: content.subject,
+      textBody: content.text,
+      htmlBody: content.html,
+      attachments: content.attachments,
+    }).onConflictDoNothing({ target: emailOutbox.dedupeKey });
+    await recordAudit(tx, {
+      actor,
+      action: "payment.refund_recorded",
+      entityType: "booking",
+      entityId: bookingId,
+      before: { paymentStatus: booking.paymentStatus, accommodationStatus: booking.accommodationStatus },
+      after: { paymentStatus: after.paymentStatus, accommodationStatus: after.accommodationStatus },
+      reason: "Manual Paystack refund recorded after release; customer notification queued.",
+    });
+    return true;
+  });
+
+  if (changed) {
+    try { await processPendingEmails(5); }
+    catch (error) { console.error("Could not process the refund notification email:", error); }
+  }
 }

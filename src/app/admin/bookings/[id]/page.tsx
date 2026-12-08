@@ -28,8 +28,9 @@ export default async function AdminBookingDetailPage({
   const canSeeFinancials = actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read");
   const isSuperAdmin = actor.roleKeys.includes("super_admin");
   const transactions = canSeeFinancials ? await getDb().select().from(paymentTransactions).where(checkoutOrder ? eq(paymentTransactions.checkoutOrderId, checkoutOrder.id) : eq(paymentTransactions.bookingId, id)) : [];
-  const canCancel = can(actor, "booking.cancel") && booking.paymentStatus !== "CANCELLED" && booking.accommodationStatus !== "CHECKED_IN" && booking.accommodationStatus !== "CHECKED_OUT";
+  const canCancel = can(actor, "booking.cancel") && booking.paymentStatus !== "CANCELLED" && booking.accommodationStatus !== "CANCELLED" && booking.accommodationStatus !== "CHECKED_IN" && booking.accommodationStatus !== "CHECKED_OUT";
   const lodgeScope = { lodgeId: category?.lodgeId };
+  const canRecordRefund = can(actor, "payment.refund_record", lodgeScope) && booking.paymentStatus === "PAID" && booking.accommodationStatus === "CANCELLED" && !booking.isComplimentary;
   const isReadyForCheckIn = booking.paymentStatus === "PAID" && booking.allocationStatus === "FULLY_ALLOCATED";
   const canCheckIn = can(actor, isReadyForCheckIn ? "checkin.perform" : "checkin.override", lodgeScope);
   const canCheckOut = can(actor, "checkout.perform", lodgeScope);
@@ -96,6 +97,8 @@ export default async function AdminBookingDetailPage({
       </section>
 
       {transactions.length > 0 && <details className="card payment-activity-disclosure"><summary>Payment activity ({transactions.length})</summary><div className="stack">{transactions.map((transaction) => <article className="payment-activity-row" key={transaction.id}><div><strong>{transaction.status}</strong><span>{transaction.gatewayResponse}</span></div><div><strong>{formatNaira(transaction.amountMinor)}</strong><span>{transaction.paidAt ? new Date(transaction.paidAt).toLocaleString() : `Ref ${transaction.reference}`}</span></div></article>)}</div></details>}
+
+      {canRecordRefund && <details className="card booking-cancel-disclosure"><summary>Record completed Paystack refund</summary><p>After processing the refund in Paystack, record it here. The booking will appear under Refunded and the customer will receive the cancellation email.</p><form method="post" action={`/api/admin/bookings/${booking.id}`}><input type="hidden" name="intent" value="record-refund" /><button className="btn secondary" type="submit">Mark refund processed and email guest</button></form></details>}
 
       {canCancel && <details className="card booking-cancel-disclosure"><summary>Cancel this booking and release its accommodation</summary><p>Payment status remains separate from cancellation. If this booking has been paid, a refund must be processed separately.</p><form method="post" action={`/api/admin/bookings/${booking.id}`}><input type="hidden" name="intent" value="cancel" /><button className="btn secondary" type="submit">Cancel booking</button></form></details>}
     </div>
