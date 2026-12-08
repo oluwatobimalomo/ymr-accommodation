@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const keep = new Set(form.getAll("keepImage").map(String));
       const remaining = unit.images.filter((_, i) => keep.has(String(i)));
       const files = form.getAll("images").filter((f): f is File => f instanceof File);
-      const newImages = await filesToDataUris(files);
+      const newImages = await filesToDataUris(files, "apartments");
       await updateUnit(actor, id, { images: [...remaining, ...newImages] });
       return;
     }

@@ -5,7 +5,7 @@ import { filesToDataUris } from "@/lib/uploads";
 export async function POST(request: Request) {
   return handleAdminAction(request, "/admin/lodges/new", async (form, actor) => {
     const files = form.getAll("images").filter((f): f is File => f instanceof File);
-    const images = await filesToDataUris(files);
+    const images = await filesToDataUris(files, "lodges");
     await createLodge(actor, {
       eventId: String(form.get("eventId") ?? ""),
       name: String(form.get("name") ?? ""),

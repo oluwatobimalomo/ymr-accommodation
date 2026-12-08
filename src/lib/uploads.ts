@@ -1,14 +1,10 @@
 import sharp from "sharp";
+import { isImageStorageConfigured, putPublicImage } from "@/lib/object-storage";
 
 /**
- * Images are stored as base64 data URIs directly in the database (the
- * `images` text[] column already on lodges/units) rather than in object
- * storage. This is a deliberate MVP shortcut so uploads work identically in
- * local dev and on Vercel with zero extra infrastructure (no S3/R2 bucket,
- * no env vars) — but it does not scale well to many large images, since
- * every image round-trips through the database and every page load. Before
- * a real production launch with a meaningful photo library, this should
- * move to real object storage (S3/Cloudflare R2) per the brief's section 41.
+ * Images are optimized before upload and stored in Vercel Blob. The
+ * database keeps only the public URL. Local development can still use
+ * data-URIs when the Vercel Blob token is not configured.
  */
 const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024; // 1.5MB after client-side preparation; keeps request size bounded
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -16,8 +12,8 @@ const MAX_IMAGE_DIMENSION = 1600;
 
 export class InvalidImageError extends Error {}
 
-export async function filesToDataUris(files: File[]): Promise<string[]> {
-  const uris: string[] = [];
+export async function filesToDataUris(files: File[], folder = "accommodation"): Promise<string[]> {
+  const images: string[] = [];
   for (const file of files) {
     if (file.size === 0) continue; // an empty <input type="file"> still submits one empty File
     if (!ALLOWED_TYPES.has(file.type)) {
@@ -27,6 +23,8 @@ export async function filesToDataUris(files: File[]): Promise<string[]> {
       throw new InvalidImageError(`"${file.name}" is too large. Please use images under 1.5MB.`);
     }
     const source = Buffer.from(await file.arrayBuffer());
+    let image: Buffer;
+    let contentType = file.type;
     try {
       // Browser resizing keeps normal uploads quick, while this server-side
       // pass guarantees direct/API uploads receive the same size and format.
@@ -38,12 +36,21 @@ export async function filesToDataUris(files: File[]): Promise<string[]> {
         .toBuffer();
       const exceedsDimensions = (metadata.width ?? 0) > MAX_IMAGE_DIMENSION || (metadata.height ?? 0) > MAX_IMAGE_DIMENSION;
       const useWebp = optimized.length < source.length || exceedsDimensions;
-      const image = useWebp ? optimized : source;
-      const contentType = useWebp ? "image/webp" : file.type;
-      uris.push(`data:${contentType};base64,${image.toString("base64")}`);
+      image = useWebp ? optimized : source;
+      contentType = useWebp ? "image/webp" : file.type;
     } catch {
       throw new InvalidImageError(`"${file.name}" could not be processed as an image. Please choose a valid JPEG, PNG, WEBP or GIF.`);
     }
+    if (isImageStorageConfigured()) {
+      const extension = contentType === "image/jpeg" ? "jpg" : contentType.split("/")[1] ?? "img";
+      const pathname = `${folder}/${crypto.randomUUID()}.${extension}`;
+      images.push(await putPublicImage(pathname, image, contentType));
+    } else {
+      if (process.env.NODE_ENV === "production") {
+        throw new Error("Image storage is not configured. Ask an administrator to configure Vercel Blob.");
+      }
+      images.push(`data:${contentType};base64,${image.toString("base64")}`);
+    }
   }
-  return uris;
+  return images;
 }

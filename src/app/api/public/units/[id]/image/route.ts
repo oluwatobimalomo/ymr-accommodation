@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { accommodationCategories, accommodationUnits, events, lodges } from "@/db/schema";
+import { isStoredImageUrl } from "@/lib/object-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       eq(events.status, "OPEN"),
     )).limit(1);
 
+  if (unit?.image && isStoredImageUrl(unit.image)) {
+    return Response.redirect(unit.image, 302);
+  }
   const match = unit?.image?.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
   if (!match) return new Response(null, { status: 404 });
 

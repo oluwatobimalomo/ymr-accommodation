@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import { lodges } from "@/db/schema";
 import { can } from "@/lib/authz/authorize";
 import { getCurrentActor } from "@/lib/auth/session";
+import { isStoredImageUrl } from "@/lib/object-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!actor || !can(actor, "inventory.read", { lodgeId: id })) return new Response(null, { status: 404 });
   }
   const source = lodge.image;
+  if (isStoredImageUrl(source)) return Response.redirect(source, 302);
   const match = source?.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
   if (!match) return Response.redirect(new URL("/ymr-mark.png", request.url), 302);
   return new Response(Buffer.from(match[2]!, "base64"), {

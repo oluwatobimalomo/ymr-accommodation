@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     const checkOutDate = String(form.get("checkOutDate") ?? "").trim();
     if (!checkInDate || !checkOutDate) throw new Error("Choose both the check-in and check-out dates.");
     const files = form.getAll("images").filter((f): f is File => f instanceof File);
-    const images = await filesToDataUris(files);
+    const images = await filesToDataUris(files, "apartments");
 
     await createApartment(actor, {
       lodgeId,
