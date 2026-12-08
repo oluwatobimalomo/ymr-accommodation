@@ -195,7 +195,9 @@ export async function getCategoryForBooking(categoryId: string) {
     : [];
   const roomIds = allRooms.map((r) => r.id);
   const allBedspaces = roomIds.length
-    ? await db.select().from(bedspaces).where(inArray(bedspaces.roomId, roomIds))
+    // Retired inventory stays in admin history, but should disappear entirely
+    // from the guest picker after an inventory reduction.
+    ? await db.select().from(bedspaces).where(and(inArray(bedspaces.roomId, roomIds), ne(bedspaces.status, "RETIRED")))
     : [];
 
   // The bedspaces.status column describes maintenance/admin state only. A

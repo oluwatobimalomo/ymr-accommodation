@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { accommodationCategories, accommodationUnits, bedspaces, events, lodges, rooms } from "@/db/schema";
@@ -54,6 +54,7 @@ export async function POST(request: Request) {
       eq(accommodationCategories.customerSelectsBedspace, true),
       eq(lodges.status, "ACTIVE"),
       eq(events.status, "OPEN"),
+      ne(bedspaces.status, "RETIRED"),
     ));
 
   const availability: Record<string, Array<{ id: string; status: string }>> = {};
