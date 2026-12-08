@@ -71,7 +71,7 @@ export default async function ApartmentDetailPage({
       </section>}
 
       {tab === "orders" && <section className="card stack">
-        <div className="orders-heading"><div><h2>Orders</h2><p className="listing-meta">{orders.length} booking{orders.length === 1 ? "" : "s"} for this apartment</p></div></div>
+        <div className="orders-heading"><div><h2>Orders</h2></div></div>
         {orders.length ? <ApartmentOrdersTable orders={orders.map((order) => ({ ...order, createdAt: order.createdAt.toISOString() }))} /> : <p>No orders yet.</p>}
       </section>}
 

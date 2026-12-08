@@ -22,6 +22,10 @@ export function ApartmentOrdersTable({ orders }: { orders: Order[] }) {
     const cmp = sort === "Order Date" ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() : sort === "Qty" || sort === "Booking Amount" ? Number(x) - Number(y) : x.localeCompare(y);
     return ascending ? cmp : -cmp;
   }), [orders, from, to, status, sort, ascending]);
+  const hasFilters = Boolean(from || to || status);
+  const countLabel = hasFilters
+    ? `${filtered.length} of ${orders.length} bookings match these filters`
+    : `${filtered.length} booking${filtered.length === 1 ? "" : "s"} for this apartment`;
   function toggleSort(column: Column) { if (column === sort) setAscending(!ascending); else { setSort(column); setAscending(true); } }
   function exportCsv() {
     const rows = [selected, ...filtered.map((order) => selected.map((column) => values(order)[column]))];
@@ -30,6 +34,7 @@ export function ApartmentOrdersTable({ orders }: { orders: Order[] }) {
     const link = document.createElement("a"); link.href = url; link.download = "apartment-orders.csv"; link.click(); URL.revokeObjectURL(url);
   }
   return <>
+    <p className="listing-meta" role="status" aria-live="polite">{countLabel}</p>
     <div className="order-filter-row">
       <label className="field"><span>Order date from</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
       <label className="field"><span>Order date to</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
