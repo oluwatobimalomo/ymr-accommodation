@@ -21,6 +21,7 @@ import { recordAudit } from "@/lib/audit";
 import { authorize, type Actor } from "@/lib/authz/authorize";
 import { updateApartmentBedspaceCount } from "@/lib/inventory/rooms";
 import { renumberBedspacesInRoom } from "@/lib/inventory/renumber";
+import { sweepExpiredHolds } from "@/lib/booking/holds";
 
 /**
  * "Apartment" is the simplified admin-facing concept this module builds on
@@ -323,6 +324,7 @@ export interface ApartmentInventorySummary { stock: number; available: number; p
 
 export async function getApartmentInventory(unitId: string): Promise<ApartmentInventorySummary | null> {
   const db = getDb();
+  await db.transaction((tx) => sweepExpiredHolds(tx));
   const [unit] = await db.select().from(accommodationUnits).where(eq(accommodationUnits.id, unitId)).limit(1);
   if (!unit) return null;
   const [category] = await db.select().from(accommodationCategories).where(eq(accommodationCategories.id, unit.categoryId)).limit(1);
@@ -361,6 +363,7 @@ export async function updateApartmentInventory(actor: Actor, unitId: string, inp
   if (!Number.isInteger(input.lowStockAlert) || input.lowStockAlert < 0) throw new Error("Low stock alert must be zero or more.");
   const db = getDb();
   return db.transaction(async (tx) => {
+    await sweepExpiredHolds(tx);
     const [unit] = await tx.select().from(accommodationUnits).where(eq(accommodationUnits.id, unitId)).limit(1);
     if (!unit) throw new Error("That apartment could not be found.");
     const [category] = await tx.select().from(accommodationCategories).where(eq(accommodationCategories.id, unit.categoryId)).limit(1);

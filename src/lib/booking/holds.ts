@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
 import { getDb } from "@/db/client";
 import { accommodationUnits, bedspaces, bookingOccupants, bookings, inventoryHolds, privateUnitAllocations, rooms } from "@/db/schema";
@@ -11,71 +11,114 @@ export class InventoryUnavailableError extends Error {
   }
 }
 
-/**
- * Deletes any hold rows past their expiry. Call this before checking
- * availability, inside the same transaction that will insert a new hold.
- *
- * Critical: a hold that already belongs to a booking (bookingId set) is not
- * just a temporary claim anymore — createBooking already wrote the occupant's
- * bedspaceId/unitId directly onto booking_occupants when the hold was made.
- * Deleting an expired hold on its own, without unwinding that assignment,
- * would leave the bedspace permanently stuck as "taken" by an abandoned,
- * never-paid booking with no way back to AVAILABLE. So for every expiring
- * hold still tied to a PENDING booking, this cancels that booking and clears
- * its occupants' inventory assignment in the same transaction before the
- * hold row is removed. The booking row itself is never deleted (never lose
- * booking history) — only marked CANCELLED.
- */
-export async function sweepExpiredHolds(tx: DbOrTx): Promise<void> {
-  const expired = await tx.select().from(inventoryHolds).where(lt(inventoryHolds.expiresAt, new Date()));
-  if (expired.length === 0) return;
+export interface HoldSweepResult {
+  expiredHoldsRemoved: number;
+  bookingsExpired: number;
+  staleAllocationsReleased: number;
+}
 
-  const bookingIds = [...new Set(expired.map((h) => h.bookingId).filter((id): id is string => id !== null))];
-  if (bookingIds.length > 0) {
-    const pending = await tx
-      .select()
-      .from(bookings)
-      .where(and(inArray(bookings.id, bookingIds), eq(bookings.paymentStatus, "PENDING")))
-      .for("update");
-    for (const booking of pending) {
-      const [cancelled] = await tx
-        .update(bookings)
-        .set({ paymentStatus: "CANCELLED", accommodationStatus: "CANCELLED", allocationStatus: "NOT_ALLOCATED", updatedAt: new Date() })
-        .where(and(eq(bookings.id, booking.id), eq(bookings.paymentStatus, "PENDING")))
-        .returning();
-      if (!cancelled) continue;
-      const released = await tx
-        .update(privateUnitAllocations)
-        .set({ releasedAt: new Date(), releaseReason: "temporary hold expired" })
-        .where(and(eq(privateUnitAllocations.bookingId, booking.id), isNull(privateUnitAllocations.releasedAt)))
-        .returning({ unitId: privateUnitAllocations.unitId });
-      if (released.length) {
-        await recordAudit(tx, {
-          actor: null,
-          action: "inventory.private_unit_released",
-          entityType: "booking",
-          entityId: booking.id,
-          before: { unitIds: released.map((row) => row.unitId) },
-          after: { released: true },
-          reason: "temporary hold expired",
-        });
-      }
-      await tx
-        .update(bookingOccupants)
-        .set({ bedspaceId: null, roomId: null, unitId: null })
-        .where(eq(bookingOccupants.bookingId, booking.id));
-      await recordAudit(tx, {
-        actor: null,
-        action: "booking.hold_expired",
-        entityType: "booking",
-        entityId: booking.id,
-        before: { paymentStatus: booking.paymentStatus, accommodationStatus: booking.accommodationStatus },
-        after: { paymentStatus: "CANCELLED", accommodationStatus: "CANCELLED" },
-      });
+async function releaseUnpaidBookingInventory(
+  tx: DbOrTx,
+  booking: typeof bookings.$inferSelect,
+  reason: string,
+  cancelPending: boolean,
+) {
+  // A paid booking keeps its unit until staff cancel/release it. Completed
+  // guest operations are also never changed by automatic hold cleanup.
+  if (booking.accommodationStatus === "CHECKED_IN" || booking.accommodationStatus === "CHECKED_OUT") return false;
+  if (booking.paymentStatus === "PAID" && booking.accommodationStatus !== "CANCELLED") return false;
+
+  const now = new Date();
+  const nextPaymentStatus = cancelPending && (booking.paymentStatus === "PENDING" || booking.paymentStatus === "FAILED")
+    ? "CANCELLED"
+    : booking.paymentStatus;
+  const [updated] = await tx.update(bookings).set({
+    paymentStatus: nextPaymentStatus,
+    accommodationStatus: "CANCELLED",
+    allocationStatus: "NOT_ALLOCATED",
+    updatedAt: now,
+  }).where(eq(bookings.id, booking.id)).returning({ id: bookings.id });
+  if (!updated) return false;
+
+  const released = await tx.update(privateUnitAllocations)
+    .set({ releasedAt: now, releaseReason: reason })
+    .where(and(eq(privateUnitAllocations.bookingId, booking.id), isNull(privateUnitAllocations.releasedAt)))
+    .returning({ unitId: privateUnitAllocations.unitId });
+  await tx.update(bookingOccupants)
+    .set({ bedspaceId: null, roomId: null, unitId: null })
+    .where(eq(bookingOccupants.bookingId, booking.id));
+  // If one bedspace in a multi-person checkout expired, release every hold
+  // for that booking so its other spaces don't remain stranded until later.
+  await tx.delete(inventoryHolds).where(eq(inventoryHolds.bookingId, booking.id));
+
+  if (released.length) {
+    await recordAudit(tx, {
+      actor: null,
+      action: "inventory.private_unit_released",
+      entityType: "booking",
+      entityId: booking.id,
+      before: { unitIds: released.map((row) => row.unitId) },
+      after: { released: true },
+      reason,
+    });
+  }
+  await recordAudit(tx, {
+    actor: null,
+    action: "booking.hold_expired",
+    entityType: "booking",
+    entityId: booking.id,
+    before: { paymentStatus: booking.paymentStatus, accommodationStatus: booking.accommodationStatus },
+    after: { paymentStatus: nextPaymentStatus, accommodationStatus: "CANCELLED" },
+    reason,
+  });
+  return true;
+}
+
+/**
+ * Expire checkout reservations and repair orphaned claims. Call from booking
+ * transactions, availability reads, and the authenticated periodic cleanup.
+ * Paid bookings retain allocations; only unpaid/cancelled bookings without a
+ * live checkout hold are released.
+ */
+export async function sweepExpiredHolds(tx: DbOrTx): Promise<HoldSweepResult> {
+  const now = new Date();
+  const expired = await tx.select().from(inventoryHolds).where(lt(inventoryHolds.expiresAt, now)).limit(250);
+  const expiredBookingIds = [...new Set(expired.map((hold) => hold.bookingId).filter((id): id is string => id !== null))];
+  let bookingsExpired = 0;
+  let staleAllocationsReleased = 0;
+
+  if (expiredBookingIds.length) {
+    const expiredBookings = await tx.select().from(bookings).where(inArray(bookings.id, expiredBookingIds)).for("update");
+    for (const booking of expiredBookings) {
+      if (await releaseUnpaidBookingInventory(tx, booking, "checkout hold expired", true)) bookingsExpired++;
     }
   }
 
-  await tx.delete(inventoryHolds).where(lt(inventoryHolds.expiresAt, new Date()));
+  // Repair older/orphaned claims too: a pending or failed booking with no live
+  // hold must not keep the partial unique allocation occupied indefinitely.
+  const stale = await tx.select({ bookingId: privateUnitAllocations.bookingId })
+    .from(privateUnitAllocations)
+    .innerJoin(bookings, eq(bookings.id, privateUnitAllocations.bookingId))
+    .where(and(
+      isNull(privateUnitAllocations.releasedAt),
+      or(ne(bookings.paymentStatus, "PAID"), eq(bookings.accommodationStatus, "CANCELLED")),
+    ))
+    .limit(250);
+  const staleBookingIds = [...new Set(stale.map((row) => row.bookingId))];
+  for (const bookingId of staleBookingIds) {
+    const [booking] = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).for("update").limit(1);
+    if (!booking || booking.accommodationStatus === "CHECKED_IN" || booking.accommodationStatus === "CHECKED_OUT") continue;
+    if (booking.paymentStatus === "PAID" && booking.accommodationStatus !== "CANCELLED") continue;
+    const [activeHold] = await tx.select({ id: inventoryHolds.id }).from(inventoryHolds)
+      .where(and(eq(inventoryHolds.bookingId, bookingId), gt(inventoryHolds.expiresAt, now))).limit(1);
+    if (activeHold) continue;
+    if (await releaseUnpaidBookingInventory(tx, booking, "stale allocation without an active checkout hold", true)) staleAllocationsReleased++;
+  }
+
+  if (expired.length) {
+    await tx.delete(inventoryHolds).where(inArray(inventoryHolds.id, expired.map((hold) => hold.id)));
+  }
+  return { expiredHoldsRemoved: expired.length, bookingsExpired, staleAllocationsReleased };
 }
 
 /**

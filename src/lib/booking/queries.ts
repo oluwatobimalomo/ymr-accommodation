@@ -17,6 +17,7 @@ import {
   unitOverviewFacilities,
 } from "@/db/schema";
 import { getBookingOperationTimestamps, type BookingOperationTimestamps } from "@/lib/booking/operation-audit";
+import { sweepExpiredHolds } from "@/lib/booking/holds";
 
 function coordinatorValue(value: string | null | undefined, lodgeName: string | null | undefined) {
   const text = value?.trim() ?? "";
@@ -66,6 +67,9 @@ export async function getLodgeBySlug(slug: string) {
 
 export async function listActiveCategoriesForLodge(lodgeId: string) {
   const db = getDb();
+  // Clear expired checkout claims before reporting availability so a sold-out
+  // card can recover even when no new checkout request has reached the hold path.
+  await db.transaction((tx) => sweepExpiredHolds(tx));
   const categoryRows = await db
     .select()
     .from(accommodationCategories)

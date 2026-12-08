@@ -31,4 +31,4 @@ npm run build
 
 ## Production services
 
-Configure the production environment variables in Vercel. Point the Paystack webhook to `/api/webhooks/paystack`. Schedule authenticated requests to `/api/cron/email-outbox` using the `CRON_SECRET` bearer token so failed email deliveries can be retried.
+Configure the production environment variables in Vercel. Point the Paystack webhook to `/api/webhooks/paystack`. Schedule authenticated requests to `/api/cron/email-outbox` using the `CRON_SECRET` bearer token at least once per minute. This job retries failed email deliveries and releases expired checkout holds/private allocations; the public availability and admin inventory reads also sweep expired claims as a fallback.
