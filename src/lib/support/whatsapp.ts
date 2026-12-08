@@ -12,7 +12,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 export function normalizeWhatsappNumber(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   if (digits.startsWith("0") && digits.length === 11) return `234${digits.slice(1)}`;
-  if (digits.startsWith("234") && digits.length === 14) return digits;
+  if (digits.startsWith("234") && digits.length === 13) return digits;
   return digits;
 }
 
@@ -20,25 +20,22 @@ function submittedAgo(createdAt: string | Date, now = Date.now()): string {
   const timestamp = new Date(createdAt).getTime();
   if (!Number.isFinite(timestamp)) return "recently";
   const seconds = Math.max(0, Math.floor((now - timestamp) / 1000));
-  if (seconds < 45) return "just now";
-  const units: [number, Intl.RelativeTimeFormatUnit][] = [
-    [60, "second"],
+  const units: [number, string][] = [
+    [31_536_000, "year"],
+    [2_592_000, "month"],
+    [604_800, "week"],
+    [86_400, "day"],
+    [3_600, "hour"],
     [60, "minute"],
-    [24, "hour"],
-    [7, "day"],
-    [4.345, "week"],
-    [12, "month"],
-    [Number.POSITIVE_INFINITY, "year"],
   ];
-  let amount = seconds;
-  let unit: Intl.RelativeTimeFormatUnit = "second";
-  for (const [divisor, nextUnit] of units) {
-    if (amount < divisor) break;
-    amount /= divisor;
-    unit = nextUnit;
+  for (const [unitSeconds, unitName] of units) {
+    if (seconds >= unitSeconds) {
+      const amount = Math.floor(seconds / unitSeconds);
+      return `${amount} ${unitName}${amount === 1 ? "" : "s"} ago`;
+    }
   }
-  const rounded = Math.max(1, Math.floor(amount));
-  return `${rounded} ${unit}${rounded === 1 ? "" : "s"} ago`;
+  if (seconds < 5) return "just now";
+  return `${seconds} seconds ago`;
 }
 
 export function supportWhatsappUrl(input: {
@@ -51,6 +48,7 @@ export function supportWhatsappUrl(input: {
   const number = normalizeWhatsappNumber(input.phone);
   if (!number) return null;
   const category = CATEGORY_LABELS[input.category] ?? input.category.replace(/_/g, " ").toLowerCase();
-  const message = `Hello, ${input.customerName}!\n\nI am reaching out from YMR Accommodation team with respect to your support ticket: ${input.reference} (${category}) which you submitted ${submittedAgo(input.createdAt)}.`;
+  const name = input.customerName.trim();
+  const message = `Hello, ${name}!\n\nI am reaching out from YMR Accommodation team with respect to your support ticket: ${input.reference} (${category}) which you submitted ${submittedAgo(input.createdAt)}.`;
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 }
