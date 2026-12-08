@@ -286,7 +286,7 @@ export async function getApartmentDetail(unitId: string): Promise<ApartmentDetai
   const [category] = await db.select().from(accommodationCategories).where(eq(accommodationCategories.id, unit.categoryId)).limit(1);
   if (!category) return null;
 
-  const roomRows = await db.select().from(rooms).where(eq(rooms.unitId, unitId)).orderBy(sql`length(${rooms.code})`, rooms.code);
+  const roomRows = await db.select().from(rooms).where(and(eq(rooms.unitId, unitId), ne(rooms.status, "INACTIVE"))).orderBy(sql`length(${rooms.code})`, rooms.code);
   const bedspaceRows = roomRows.length
     ? await db.select().from(bedspaces).where(inArray(bedspaces.roomId, roomRows.map((room) => room.id))).orderBy(sql`length(${bedspaces.letter})`, bedspaces.letter)
     : [];
@@ -626,14 +626,19 @@ export async function addRoomToApartment(actor: Actor, unitId: string, bedspaceC
     if (!category) throw new Error("That apartment's category could not be found.");
 
     const existingRooms = await tx.select().from(rooms).where(eq(rooms.unitId, unitId));
-    for (const existingRoom of existingRooms) {
+    const listedRooms = existingRooms.filter((room) => room.status !== "INACTIVE");
+    for (const existingRoom of listedRooms) {
       const existingBedspaces = await tx.select().from(bedspaces).where(eq(bedspaces.roomId, existingRoom.id));
       const currentCount = existingBedspaces.filter((space) => space.status !== "RETIRED").length;
       if (currentCount !== bedspaceCount) {
         throw new Error("Apply one bedspace count to all rooms in this apartment before adding another room.");
       }
     }
-    const nextIndex = existingRooms.length + 1;
+    const lastIndex = existingRooms.reduce((max, room) => {
+      const match = room.code.match(/(\d+)$/);
+      return Math.max(max, match ? Number(match[1]) : 0);
+    }, 0);
+    const nextIndex = lastIndex + 1;
     const [room] = await tx
       .insert(rooms)
       .values({

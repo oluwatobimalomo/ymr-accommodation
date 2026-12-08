@@ -67,6 +67,13 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = 
         {canEditInventory && roomsHaveSameCapacity && <button className="btn" type="submit" name="intent" value="add-room">Add room</button>}
       </form> : <p className="listing-meta">{roomsHaveSameCapacity ? `Every room has ${commonBedspaceCount ?? 0} bedspaces.` : "Rooms in this apartment currently have different bedspace counts."}</p>}
 
+      {canEditInventory && <form method="post" action={`/api/admin/apartments/${apartmentId}`} className="room-add-form">
+        <input type="hidden" name="intent" value="room-count" />
+        <div><strong>Number of rooms</strong><span>Only listed rooms appear in admin inventory and guest booking.</span></div>
+        <label className="field" htmlFor="apartment-room-count"><span>Rooms</span><input id="apartment-room-count" name="roomCount" type="number" min="1" max="200" defaultValue={rooms.length} required /></label>
+        <button className="btn secondary" type="submit">Apply room count</button>
+      </form>}
+
       <div className="room-manager-workspace">
         <section className="room-browser-panel" aria-label="Room list">
           <div className="room-browser-toolbar">

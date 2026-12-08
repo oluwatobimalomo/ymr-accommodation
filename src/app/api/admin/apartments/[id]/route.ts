@@ -1,7 +1,7 @@
 import { handleAdminAction } from "@/lib/admin-action";
 import { addRoomToApartment, getApartmentDetail, setApartmentStatus, updateApartment, updateApartmentInventory } from "@/lib/inventory/apartments";
 import { setBedspaceStatus } from "@/lib/inventory/bedspaces";
-import { updateApartmentBedspaceCount } from "@/lib/inventory/rooms";
+import { updateApartmentBedspaceCount, updateApartmentRoomCount } from "@/lib/inventory/rooms";
 import { filesToDataUris } from "@/lib/uploads";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -56,6 +56,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     if (intent === "bedspace-count") {
       await updateApartmentBedspaceCount(actor, id, Number(form.get("bedspaceCount") ?? 0));
+      return;
+    }
+
+    if (intent === "room-count") {
+      await updateApartmentRoomCount(actor, id, Number(form.get("roomCount") ?? 0));
       return;
     }
 

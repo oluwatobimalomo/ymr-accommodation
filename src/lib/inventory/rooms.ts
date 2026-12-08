@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, or } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { accommodationCategories, accommodationUnits, bedspaces, bookingOccupants, bookings, inventoryHolds, rooms } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
@@ -148,7 +148,7 @@ export async function updateApartmentBedspaceCount(actor: Actor, unitId: string,
 
   const db = getDb();
   return db.transaction(async (tx) => {
-    const apartmentRooms = await tx.select().from(rooms).where(eq(rooms.unitId, unitId)).for("update");
+    const apartmentRooms = await tx.select().from(rooms).where(and(eq(rooms.unitId, unitId), ne(rooms.status, "INACTIVE"))).for("update");
     if (apartmentRooms.length === 0) throw new Error("This apartment has no rooms to update.");
 
     for (const before of apartmentRooms) {
@@ -208,6 +208,75 @@ export async function updateApartmentBedspaceCount(actor: Actor, unitId: string,
       });
     }
     return { unitId, bedspacesPerRoom: capacity, roomsUpdated: apartmentRooms.length };
+  });
+}
+
+function roomSequence(room: typeof rooms.$inferSelect) {
+  const match = room.code.match(/(\d+)$/);
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+}
+
+/** Set the guest-facing room count while retaining inactive room history. */
+export async function updateApartmentRoomCount(actor: Actor, unitId: string, roomCount: number) {
+  authorize(actor, "inventory.write");
+  if (!Number.isInteger(roomCount) || roomCount < 1 || roomCount > 200) throw new Error("Rooms must be a whole number from 1 to 200.");
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [unit] = await tx.select().from(accommodationUnits).where(eq(accommodationUnits.id, unitId)).for("update").limit(1);
+    if (!unit) throw new Error("That apartment could not be found.");
+    const [category] = await tx.select().from(accommodationCategories).where(eq(accommodationCategories.id, unit.categoryId)).limit(1);
+    if (!category || category.mode !== "SHARED") throw new Error("Room counts can only be changed for shared apartments.");
+
+    const allRooms = await tx.select().from(rooms).where(eq(rooms.unitId, unitId)).for("update");
+    const bySequence = (a: typeof rooms.$inferSelect, b: typeof rooms.$inferSelect) => roomSequence(a) - roomSequence(b) || a.createdAt.getTime() - b.createdAt.getTime();
+    const listedRooms = allRooms.filter((room) => room.status !== "INACTIVE").sort(bySequence);
+    const inactiveRooms = allRooms.filter((room) => room.status === "INACTIVE").sort(bySequence);
+    const beforeCount = listedRooms.length;
+    if (roomCount === beforeCount) return { unitId, roomCount, roomsChanged: 0 };
+    const now = new Date();
+
+    if (roomCount < beforeCount) {
+      const remove = listedRooms.slice(roomCount);
+      const roomIds = remove.map((room) => room.id);
+      const spaces = await tx.select({ id: bedspaces.id, roomId: bedspaces.roomId }).from(bedspaces).where(inArray(bedspaces.roomId, roomIds)).for("update");
+      const spaceIds = spaces.map((space) => space.id);
+      const [holds, assigned] = await Promise.all([
+        tx.select({ bedspaceId: inventoryHolds.bedspaceId, roomId: inventoryHolds.roomId }).from(inventoryHolds)
+          .where(and(or(inArray(inventoryHolds.roomId, roomIds), ...(spaceIds.length ? [inArray(inventoryHolds.bedspaceId, spaceIds)] : [])), gt(inventoryHolds.expiresAt, now))),
+        tx.select({ roomId: bookingOccupants.roomId, bedspaceId: bookingOccupants.bedspaceId }).from(bookingOccupants)
+          .innerJoin(bookings, eq(bookings.id, bookingOccupants.bookingId))
+          .where(and(or(inArray(bookingOccupants.roomId, roomIds), ...(spaceIds.length ? [inArray(bookingOccupants.bedspaceId, spaceIds)] : [])), eq(bookings.paymentStatus, "PAID"), ne(bookings.accommodationStatus, "CANCELLED"))),
+      ]);
+      const heldRoomIds = new Set(holds.map((hold) => hold.roomId ?? spaces.find((space) => space.id === hold.bedspaceId)?.roomId).filter((id): id is string => Boolean(id)));
+      const assignedRoomIds = new Set(assigned.map((row) => row.roomId ?? spaces.find((space) => space.id === row.bedspaceId)?.roomId).filter((id): id is string => Boolean(id)));
+      const protectedRooms = remove.filter((room) => heldRoomIds.has(room.id) || assignedRoomIds.has(room.id));
+      if (protectedRooms.length) throw new Error(`${protectedRooms.map((room) => room.name).join(", ")} ${protectedRooms.length === 1 ? "has" : "have"} an active booking or checkout hold. Release those first, then reduce the room count.`);
+      await tx.update(rooms).set({ status: "INACTIVE", updatedAt: now }).where(inArray(rooms.id, roomIds));
+    } else {
+      let toAdd = roomCount - beforeCount;
+      const restore = inactiveRooms.slice(0, toAdd);
+      if (restore.length) {
+        await tx.update(rooms).set({ status: "ACTIVE", updatedAt: now }).where(inArray(rooms.id, restore.map((room) => room.id)));
+        toAdd -= restore.length;
+      }
+      if (toAdd > 0) {
+        const template = listedRooms[0] ?? inactiveRooms[0];
+        if (!template) throw new Error("Add an initial room before increasing the room count.");
+        const templateSpaces = await tx.select({ status: bedspaces.status }).from(bedspaces).where(eq(bedspaces.roomId, template.id));
+        const activeCapacity = templateSpaces.filter((space) => space.status !== "RETIRED").length;
+        const lastIndex = allRooms.reduce((max, room) => Math.max(max, roomSequence(room) === Number.MAX_SAFE_INTEGER ? 0 : roomSequence(room)), 0);
+        for (let offset = 1; offset <= toAdd; offset++) {
+          const index = lastIndex + offset;
+          const [created] = await tx.insert(rooms).values({ unitId, name: `Room ${index}`, code: `R${index}`, capacity: 0, genderRestriction: template.genderRestriction }).returning();
+          if (!created) throw new Error("Could not create a room.");
+          if (activeCapacity > 0) await tx.insert(bedspaces).values(Array.from({ length: activeCapacity }, (_, i) => ({ roomId: created.id, letter: String(i + 1) })));
+        }
+      }
+    }
+
+    await recordAudit(tx, { actor, action: "inventory.apartment_room_count_changed", entityType: "accommodation_unit", entityId: unitId, before: { roomCount: beforeCount }, after: { roomCount } });
+    return { unitId, roomCount, roomsChanged: Math.abs(roomCount - beforeCount) };
   });
 }
 
