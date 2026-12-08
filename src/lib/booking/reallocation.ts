@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
 import { accommodationCategories, accommodationUnits, bedspaces, bookingOccupants, bookings, inventoryHolds, keyCustody, lodges, reallocationHistory, rooms } from "@/db/schema";
@@ -43,7 +43,7 @@ export async function getOccupantReallocationChoices(actor: Actor, bookingId: st
     .where(eq(bookings.id, bookingId)).limit(1);
   if (!row) return [];
   authorize(actor, "booking.reallocate", { lodgeId: row.lodgeId });
-  if (row.mode !== "SHARED" || !row.occupant.bedspaceId || row.booking.paymentStatus !== "PAID" || ["CANCELLED", "CHECKED_OUT"].includes(row.booking.accommodationStatus)) return [];
+  if (row.mode !== "SHARED" || row.booking.paymentStatus !== "PAID" || row.booking.accommodationStatus === "CHECKED_OUT") return [];
 
   const candidates = await db.select({ bedspaceId: bedspaces.id, letter: bedspaces.letter, roomName: rooms.name, roomGender: rooms.genderRestriction, categoryGender: accommodationCategories.genderRestriction })
     .from(bedspaces)
@@ -89,18 +89,18 @@ export async function reallocateOccupant(actor: Actor, bookingId: string, occupa
     authorize(actor, "booking.reallocate", { lodgeId: row.lodgeId });
     if (row.mode !== "SHARED") throw new Error("This reallocation flow is for shared bedspaces.");
     if (row.booking.paymentStatus !== "PAID") throw new Error("Only a paid booking can be reallocated.");
-    if (["CANCELLED", "CHECKED_OUT"].includes(row.booking.accommodationStatus)) throw new Error("This booking can no longer be reallocated.");
-    if (!row.occupant.bedspaceId) throw new Error("This occupant does not have an assigned bedspace.");
-    if (targetBedspaceId === row.occupant.bedspaceId) throw new Error("Choose a different bedspace.");
+    if (row.booking.accommodationStatus === "CHECKED_OUT") throw new Error("This booking can no longer be reallocated.");
+    if (row.occupant.bedspaceId && targetBedspaceId === row.occupant.bedspaceId) throw new Error("Choose a different bedspace.");
 
     const activeKey = await tx.select({ id: keyCustody.id }).from(keyCustody)
       .where(and(eq(keyCustody.occupantId, occupantId), eq(keyCustody.status, "ISSUED"))).limit(1);
     if (activeKey.length) throw new Error("Return or report the occupant’s issued key before changing their bedspace.");
 
+    const lockIds = row.occupant.bedspaceId ? [row.occupant.bedspaceId, targetBedspaceId] : [targetBedspaceId];
     const lockedBeds = await tx.select({ id: bedspaces.id }).from(bedspaces)
-      .where(inArray(bedspaces.id, [row.occupant.bedspaceId, targetBedspaceId]))
+      .where(inArray(bedspaces.id, lockIds))
       .orderBy(bedspaces.id).for("update");
-    if (lockedBeds.length !== 2) throw new Error("The current or destination bedspace could not be found.");
+    if (lockedBeds.length !== lockIds.length) throw new Error("The current or destination bedspace could not be found.");
 
     const [target] = await tx.select({ bedspace: bedspaces, room: rooms, unit: accommodationUnits, category: accommodationCategories, lodge: lodges })
       .from(bedspaces)
@@ -126,16 +126,24 @@ export async function reallocateOccupant(actor: Actor, bookingId: string, occupa
 
     const fromBedspaceId = row.occupant.bedspaceId;
     const [after] = await tx.update(bookingOccupants).set({ bedspaceId: targetBedspaceId, roomId: null, unitId: null })
-      .where(and(eq(bookingOccupants.id, occupantId), eq(bookingOccupants.bedspaceId, fromBedspaceId))).returning();
+      .where(fromBedspaceId
+        ? and(eq(bookingOccupants.id, occupantId), eq(bookingOccupants.bedspaceId, fromBedspaceId))
+        : and(eq(bookingOccupants.id, occupantId), isNull(bookingOccupants.bedspaceId))).returning();
     if (!after) throw new Error("The occupant’s allocation changed. Refresh and try again.");
-    const [history] = await tx.insert(reallocationHistory).values({ bookingId, occupantId, fromBedspaceId, toBedspaceId: targetBedspaceId, reason: cleanReason, movedBy: actor.userId }).returning();
+    const [history] = fromBedspaceId
+      ? await tx.insert(reallocationHistory).values({ bookingId, occupantId, fromBedspaceId, toBedspaceId: targetBedspaceId, reason: cleanReason, movedBy: actor.userId }).returning()
+      : [null];
+    const allOccupants = await tx.select({ bedspaceId: bookingOccupants.bedspaceId }).from(bookingOccupants).where(eq(bookingOccupants.bookingId, bookingId));
+    if (allOccupants.length && allOccupants.every((item) => item.bedspaceId)) {
+      await tx.update(bookings).set({ accommodationStatus: "ALLOCATED", allocationStatus: "FULLY_ALLOCATED", updatedAt: new Date() }).where(eq(bookings.id, bookingId));
+    }
     await recordAudit(tx, {
       actor,
-      action: "booking.reallocated",
+      action: fromBedspaceId ? "booking.reallocated" : "booking.allocated_after_payment",
       entityType: "booking_occupant",
       entityId: occupantId,
       before: { bedspaceId: fromBedspaceId },
-      after: { bedspaceId: targetBedspaceId, historyId: history!.id },
+      after: { bedspaceId: targetBedspaceId, historyId: history?.id ?? null },
       reason: cleanReason,
     });
     return history;

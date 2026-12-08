@@ -17,6 +17,11 @@ export interface HoldSweepResult {
   staleAllocationsReleased: number;
 }
 
+// Give Paystack a short settlement/callback grace period after checkout. The
+// maintenance job verifies expired attempts during this window before this
+// sweep releases their inventory.
+export const PAYMENT_SETTLEMENT_GRACE_MS = 5 * 60_000;
+
 async function releaseUnpaidBookingInventory(
   tx: DbOrTx,
   booking: typeof bookings.$inferSelect,
@@ -82,7 +87,8 @@ async function releaseUnpaidBookingInventory(
  */
 export async function sweepExpiredHolds(tx: DbOrTx): Promise<HoldSweepResult> {
   const now = new Date();
-  const expired = await tx.select().from(inventoryHolds).where(lt(inventoryHolds.expiresAt, now)).limit(250);
+  const releaseBefore = new Date(now.getTime() - PAYMENT_SETTLEMENT_GRACE_MS);
+  const expired = await tx.select().from(inventoryHolds).where(lt(inventoryHolds.expiresAt, releaseBefore)).limit(250);
   const expiredBookingIds = [...new Set(expired.map((hold) => hold.bookingId).filter((id): id is string => id !== null))];
   let bookingsExpired = 0;
   let staleAllocationsReleased = 0;

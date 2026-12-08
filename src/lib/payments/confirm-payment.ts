@@ -138,10 +138,8 @@ export async function confirmPaymentFromVerifiedResult(verified: VerifyTransacti
     }
 
     if (booking.paymentStatus === "CANCELLED") {
-      // Money arrived after the hold expired and the bedspace may already
-      // belong to someone else. Do not silently re-claim it — flag for a
-      // human. See README: this is a documented, deliberately simple
-      // handling of a rare edge case rather than automated reallocation.
+      // The original hold is gone, so never claim that the guest has a space.
+      // Keep their paid booking visible as unallocated for an admin to resolve.
       await tx.insert(paymentTransactions).values({
         bookingId: booking.id,
         reference: verified.reference,
@@ -154,7 +152,7 @@ export async function confirmPaymentFromVerifiedResult(verified: VerifyTransacti
         rawPayload: verified.raw,
       });
       await redeemBookingCoupon(tx, booking.id);
-      await tx.update(bookings).set({ paymentStatus: "PAID", allocationStatus: "NOT_ALLOCATED", updatedAt: new Date() }).where(eq(bookings.id, booking.id));
+      await tx.update(bookings).set({ paymentStatus: "PAID", accommodationStatus: "UNALLOCATED", allocationStatus: "NOT_ALLOCATED", updatedAt: new Date() }).where(eq(bookings.id, booking.id));
       await createTicketInTx(tx, {
         bookingId: booking.id,
         customerName: booking.bookerName,
@@ -162,7 +160,7 @@ export async function confirmPaymentFromVerifiedResult(verified: VerifyTransacti
         customerPhone: booking.bookerPhone,
         category: "ALLOCATION",
         subject: `Payment received after hold expired: ${booking.reference}`,
-        description: "Payment succeeded after this booking's temporary hold had already expired and its inventory was released. The customer has paid — please manually reallocate accommodation for them or process a refund.",
+        description: "Payment succeeded after this booking's temporary hold had expired. The booking is paid but unallocated; assign a compatible available space from the booking page or process a refund.",
       });
       await recordAudit(tx, {
         actor: null,
@@ -170,7 +168,7 @@ export async function confirmPaymentFromVerifiedResult(verified: VerifyTransacti
         entityType: "booking",
         entityId: booking.id,
         before: { paymentStatus: booking.paymentStatus, accommodationStatus: booking.accommodationStatus },
-        after: { paymentStatus: "PAID", accommodationStatus: booking.accommodationStatus, allocationStatus: "NOT_ALLOCATED", outcome: "needs_manual_review", couponCode: booking.couponCode, discountMinor: booking.discountMinor },
+        after: { paymentStatus: "PAID", accommodationStatus: "UNALLOCATED", allocationStatus: "NOT_ALLOCATED", outcome: "needs_manual_review", couponCode: booking.couponCode, discountMinor: booking.discountMinor },
       });
       return { status: "needs_manual_review" };
     }
@@ -270,7 +268,9 @@ async function confirmOrderPayment(
 
   if (expired) {
     await tx.update(bookingOrders).set({ paymentStatus: "PAID", updatedAt: new Date() }).where(eq(bookingOrders.id, order.id));
-    await tx.update(bookings).set({ paymentStatus: "PAID", allocationStatus: "NOT_ALLOCATED", updatedAt: new Date() }).where(eq(bookings.checkoutOrderId, order.id));
+    for (const booking of orderBookings) {
+      await tx.update(bookings).set({ paymentStatus: "PAID", accommodationStatus: booking.accommodationStatus === "CANCELLED" ? "UNALLOCATED" : booking.accommodationStatus, allocationStatus: "NOT_ALLOCATED", updatedAt: new Date() }).where(eq(bookings.id, booking.id));
+    }
     await tx.delete(inventoryHolds).where(inArray(inventoryHolds.bookingId, orderBookings.map((booking) => booking.id)));
     await tx.update(privateUnitAllocations).set({ releasedAt: new Date(), releaseReason: "checkout payment received after hold expiry" })
       .where(and(inArray(privateUnitAllocations.bookingId, orderBookings.map((booking) => booking.id)), isNull(privateUnitAllocations.releasedAt)));

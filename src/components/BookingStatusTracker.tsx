@@ -8,6 +8,13 @@ const STEPS = ["Reserved", "Paid", "Allocated", "Checked in", "Checked out"] as 
 
 /** A plain-language "where is my booking" tracker, since payment/accommodation status as raw enum labels weren't clear on their own. */
 export function BookingStatusTracker({ paymentStatus, accommodationStatus, isComplimentary = false }: Props) {
+  if (paymentStatus === "PAID" && (accommodationStatus === "UNALLOCATED" || accommodationStatus === "CANCELLED")) {
+    return (
+      <div className="alert" role="status">
+        <strong>Payment received; accommodation assignment is being reviewed.</strong> Our team is checking availability and will contact you shortly. For help, contact <a href="/support">Support</a> with your booking reference.
+      </div>
+    );
+  }
   if (paymentStatus === "CANCELLED" || accommodationStatus === "CANCELLED") {
     return (
       <div
