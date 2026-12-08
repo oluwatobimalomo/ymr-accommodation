@@ -80,6 +80,11 @@ async function main() {
     "Reading Table/Chair",
     "Upholstery",
     "Water Heater",
+    "Kitchenette",
+    "Microwave",
+    "Electric Kettle",
+    "Wardrobe",
+    "Complimentary Breakfast",
   ];
   for (const [i, name] of standardFacilities.entries()) {
     await db.insert(facilities).values({ name, sortOrder: i }).onConflictDoNothing({ target: facilities.name });
