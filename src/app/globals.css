@@ -6369,6 +6369,8 @@ html, body, button, input, select, textarea {
 .room-inspector-bed { display: grid; min-height: 64px; align-content: center; justify-items: center; gap: 3px; padding: 8px; border: 1px solid #cbdcd1; border-radius: 10px; background: #f1f8f3; color: #285a3d; }
 .room-inspector-bed strong { font-size: .9rem; }
 .room-inspector-bed span { font-size: .72rem; line-height: 1.25; text-align: center; }
+.room-inspector-bed.is-occupied { border-color: #d8dddd; background: #edf0f0; color: #687575; }
+.room-inspector-bed.is-held { border-color: #ead9b7; background: #fff8e9; color: #795b24; }
 .room-inspector-bed.is-blocked, .room-inspector-bed.is-maintenance, .room-inspector-bed.is-retired { border-color: #e4d2c1; background: #fbf5ee; color: #795437; }
 .room-inspector-actions { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--color-border-subtle); }
 .room-action-form { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; }

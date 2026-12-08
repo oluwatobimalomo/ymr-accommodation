@@ -251,7 +251,7 @@ export async function listApartmentsForLodge(lodgeId: string): Promise<Apartment
 
 export interface ApartmentRoomDetail {
   room: typeof rooms.$inferSelect;
-  bedspaceList: (typeof bedspaces.$inferSelect)[];
+  bedspaceList: Array<(typeof bedspaces.$inferSelect) & { availability: "AVAILABLE" | "OCCUPIED" | "HELD" | "BLOCKED" | "MAINTENANCE" | "RETIRED" }>;
 }
 
 export interface ApartmentDetail {
@@ -273,10 +273,26 @@ export async function getApartmentDetail(unitId: string): Promise<ApartmentDetai
   const bedspaceRows = roomRows.length
     ? await db.select().from(bedspaces).where(inArray(bedspaces.roomId, roomRows.map((room) => room.id))).orderBy(sql`length(${bedspaces.letter})`, bedspaces.letter)
     : [];
-  const bedspacesByRoom = new Map<string, typeof bedspaceRows>();
+  const activeBedspaceIds = bedspaceRows.filter((space) => space.status !== "RETIRED").map((space) => space.id);
+  const now = new Date();
+  const [paidAssignments, activeHolds] = activeBedspaceIds.length ? await Promise.all([
+    db.select({ bedspaceId: bookingOccupants.bedspaceId })
+      .from(bookingOccupants)
+      .innerJoin(bookings, eq(bookings.id, bookingOccupants.bookingId))
+      .where(and(inArray(bookingOccupants.bedspaceId, activeBedspaceIds), eq(bookings.paymentStatus, "PAID"), sql`${bookings.accommodationStatus} <> 'CANCELLED'`)),
+    db.select({ bedspaceId: inventoryHolds.bedspaceId })
+      .from(inventoryHolds)
+      .where(and(inArray(inventoryHolds.bedspaceId, activeBedspaceIds), sql`${inventoryHolds.expiresAt} > ${now}`)),
+  ]) : [[], []];
+  const paidBedspaceIds = new Set(paidAssignments.map((row) => row.bedspaceId).filter((id): id is string => id !== null));
+  const heldBedspaceIds = new Set(activeHolds.map((row) => row.bedspaceId).filter((id): id is string => id !== null));
+  const bedspacesByRoom = new Map<string, ApartmentRoomDetail["bedspaceList"]>();
   for (const bedspace of bedspaceRows) {
+    const availability = bedspace.status !== "AVAILABLE" ? bedspace.status
+      : paidBedspaceIds.has(bedspace.id) ? "OCCUPIED"
+        : heldBedspaceIds.has(bedspace.id) ? "HELD" : "AVAILABLE";
     const roomBedspaces = bedspacesByRoom.get(bedspace.roomId) ?? [];
-    roomBedspaces.push(bedspace);
+    roomBedspaces.push({ ...bedspace, availability });
     bedspacesByRoom.set(bedspace.roomId, roomBedspaces);
   }
   const roomDetails: ApartmentRoomDetail[] = roomRows.map((room) => ({ room, bedspaceList: bedspacesByRoom.get(room.id) ?? [] }));
