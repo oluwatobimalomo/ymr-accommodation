@@ -97,6 +97,10 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
   authorize(actor, "inventory.write");
   if (!input.name.trim()) throw new Error("Apartment name is required.");
   if (!Number.isFinite(input.priceNaira) || input.priceNaira <= 0) throw new Error("Please enter a valid price.");
+  const roomCount = input.roomCount ?? (input.mode === "SHARED" ? 1 : 0);
+  if (!Number.isInteger(roomCount) || roomCount < (input.mode === "SHARED" ? 1 : 0) || roomCount > 200) {
+    throw new Error("Enter a valid number of rooms from 1 to 200 for shared apartments, or 0 to 200 for private apartments.");
+  }
   validateStayDates(input.checkInDate, input.checkOutDate, false);
 
   const db = getDb();
@@ -156,7 +160,6 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
     if (input.mode === "SHARED") {
       const bedspacesPerRoom = input.bedspaceCount ?? 0;
       if (bedspacesPerRoom < 1) throw new Error("Please enter at least 1 bedspace.");
-      const roomCount = Math.max(1, input.roomCount ?? 1);
 
       for (let r = 0; r < roomCount; r++) {
         const [room] = await tx
@@ -176,6 +179,19 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
         }));
         await tx.insert(bedspaces).values(values);
       }
+    } else if (roomCount > 0) {
+      for (let r = 0; r < roomCount; r++) {
+        const [room] = await tx
+          .insert(rooms)
+          .values({
+            unitId: unit.id,
+            name: roomCount > 1 ? `Room ${r + 1}` : input.name,
+            code: `R${r + 1}`,
+            capacity: 0,
+          })
+          .returning();
+        if (!room) throw new Error("Could not create the apartment.");
+      }
     }
 
     await recordAudit(tx, {
@@ -183,7 +199,7 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
       action: "inventory.apartment_created",
       entityType: "accommodation_unit",
       entityId: unit.id,
-      after: { categoryId: category.id, name: input.name, mode: input.mode },
+      after: { categoryId: category.id, name: input.name, mode: input.mode, roomCount },
     });
 
     return { categoryId: category.id, unitId: unit.id };

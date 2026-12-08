@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       overviewFacilityIds: form.getAll("overviewFacilityIds").map(String),
       genderRestriction: mode === "SHARED" ? (String(form.get("genderRestriction")) as "ANY" | "MALE" | "FEMALE") : undefined,
       bedspaceCount: mode === "SHARED" ? Number(form.get("bedspaceCount") ?? 0) : undefined,
-      roomCount: mode === "SHARED" ? Number(form.get("roomCount") ?? 1) : undefined,
+      roomCount: Number(form.get("roomCount") ?? (mode === "SHARED" ? 1 : 0)),
     });
 
     return NextResponse.redirect(new URL(`/admin/lodges/${lodgeId}?success=apartment-created`, request.url), 303);

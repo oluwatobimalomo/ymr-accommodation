@@ -49,6 +49,13 @@ export function ApartmentForm({ lodgeId, facilities, action, defaultCheckInDate,
       {mode === "PRIVATE" ? (
         <>
           <div className="field">
+            <label htmlFor="privateRoomCount">Number of rooms in this apartment (optional)</label>
+            <input id="privateRoomCount" name="roomCount" type="number" min="0" max="200" defaultValue={0} />
+            <p className="listing-meta" style={{ margin: 0 }}>
+              Enter the number of rooms inside this apartment. Leave at 0 if you do not need a room breakdown.
+            </p>
+          </div>
+          <div className="field">
             <label htmlFor="priceNaira">Total apartment price for this stay (₦)</label>
             <input id="priceNaira" name="priceNaira" type="number" min="0" step="0.01" required />
           </div>
@@ -69,7 +76,7 @@ export function ApartmentForm({ lodgeId, facilities, action, defaultCheckInDate,
           </div>
           <div className="field">
             <label htmlFor="roomCount">Number of rooms</label>
-            <input id="roomCount" name="roomCount" type="number" min="1" defaultValue={1} />
+            <input id="roomCount" name="roomCount" type="number" min="1" max="200" defaultValue={1} />
             <p className="listing-meta" style={{ margin: 0 }}>
               For a single dormitory hall, leave this at 1. For many small identical rooms (e.g. 190 rooms of 4), set the
               count here and they&rsquo;ll all be created together under this one listing.
