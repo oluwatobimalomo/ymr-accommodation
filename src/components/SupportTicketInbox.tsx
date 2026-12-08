@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { supportWhatsappUrl } from "@/lib/support/whatsapp";
 
 type TicketSummary = {
   id: string; reference: string; category: string; subject: string; customerName: string;
@@ -27,6 +28,7 @@ export function SupportTicketInbox({ tickets }: { tickets: TicketSummary[] }) {
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const [updates, setUpdates] = useState<Record<string, Partial<TicketSummary>>>({});
+  const whatsappUrl = detail ? supportWhatsappUrl({ phone: detail.ticket.customerPhone, customerName: detail.ticket.customerName, reference: detail.ticket.reference, category: detail.ticket.category, createdAt: detail.ticket.createdAt }) : null;
 
   useEffect(() => {
     const node = dialog.current;
@@ -108,7 +110,7 @@ export function SupportTicketInbox({ tickets }: { tickets: TicketSummary[] }) {
           <section className="support-dialog-contact">
             <div><strong>{detail.ticket.customerName}</strong><a href={`mailto:${detail.ticket.customerEmail}`}>{detail.ticket.customerEmail}</a></div>
             <div><span>Phone</span><a href={`tel:${detail.ticket.customerPhone}`}>{detail.ticket.customerPhone || "Not provided"}</a></div>
-            <div><span>Preferred contact</span><strong>{detail.ticket.contactPreference === "CALL" ? "Phone call" : "WhatsApp"}</strong></div>
+            <div><span>Preferred contact</span><strong>{detail.ticket.contactPreference === "CALL" ? "Phone call" : "WhatsApp"}</strong>{detail.ticket.contactPreference === "WHATSAPP" && whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp chat</a>}</div>
             <div><span>Status</span><span className={`status-pill status-${detail.ticket.status.toLowerCase().replace(/_/g, "-")}`}>{labels[detail.ticket.status]}</span></div>
           </section>
           <section className="support-dialog-messages" aria-label="Ticket conversation">

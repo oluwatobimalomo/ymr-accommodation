@@ -4,6 +4,7 @@ import { ErrorBanner } from "@/components/AdminChrome";
 import { requireActor } from "@/lib/auth/require";
 import { can } from "@/lib/authz/authorize";
 import { getTicket } from "@/lib/support/tickets";
+import { supportWhatsappUrl } from "@/lib/support/whatsapp";
 
 export const dynamic = "force-dynamic";
 const STATUSES = ["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "ESCALATED", "RESOLVED", "CLOSED"] as const;
@@ -14,8 +15,7 @@ export default async function AdminTicketPage({ params, searchParams }: { params
   const data = await getTicket(actor, id);
   if (!data) notFound();
   const { ticket, messages, lodge } = data;
-  const phoneDigits = ticket.customerPhone.replace(/\D/g, "");
-  const whatsappNumber = phoneDigits.startsWith("0") && phoneDigits.length === 11 ? `234${phoneDigits.slice(1)}` : phoneDigits;
+  const whatsappUrl = supportWhatsappUrl({ phone: ticket.customerPhone, customerName: ticket.customerName, reference: ticket.reference, category: ticket.category, createdAt: ticket.createdAt });
   const canManage = can(actor, "support.manage", { lodgeId: lodge?.id });
 
   return <div className="stack support-ticket-page">
@@ -27,7 +27,7 @@ export default async function AdminTicketPage({ params, searchParams }: { params
     <section className="card support-detail-contact">
       <div><span className="eyebrow">Guest</span><h2>{ticket.customerName}</h2><a href={`mailto:${ticket.customerEmail}`}>{ticket.customerEmail}</a></div>
       <div><span>Phone</span><a href={`tel:${ticket.customerPhone}`}>{ticket.customerPhone || "Not provided"}</a></div>
-      <div><span>Preferred contact</span>{ticket.contactPreference === "CALL" ? "Phone call" : <>{whatsappNumber && <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer">WhatsApp</a>}</>}</div>
+      <div><span>Preferred contact</span>{ticket.contactPreference === "CALL" ? "Phone call" : <>{whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp chat</a>}</>}</div>
       {lodge && <div><span>Lodge</span><strong>{lodge.name}</strong></div>}
     </section>
     <div className="support-detail-columns">
