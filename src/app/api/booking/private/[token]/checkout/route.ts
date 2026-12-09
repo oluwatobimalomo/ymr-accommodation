@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/auth/origin";
 import { createBookingOrder, type OccupantInput } from "@/lib/booking/create-booking";
@@ -6,6 +7,7 @@ import { isPublicBookingEnabled, PUBLIC_BOOKING_PAUSED_MESSAGE } from "@/lib/pub
 import { safeErrorMessage } from "@/lib/safe-error";
 
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
+  const requestId = randomUUID();
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   if (!isPublicBookingEnabled()) return NextResponse.json({ error: PUBLIC_BOOKING_PAUSED_MESSAGE }, { status: 503 });
   if (!process.env.PAYSTACK_SECRET_KEY) return NextResponse.json({ error: "Secure payment is temporarily unavailable." }, { status: 503 });
@@ -32,6 +34,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     const transaction = await initializeTransaction({ email: bookerEmail, amountMinor: order.amountMinor, reference: order.reference, callbackUrl, currency: order.currency });
     return NextResponse.json({ reference: order.reference, redirectUrl: transaction.authorizationUrl }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return NextResponse.json({ error: safeErrorMessage(error) }, { status: 400, headers: { "Cache-Control": "no-store" } });
+    const details = error && typeof error === "object" ? error as Record<string, unknown> : {};
+    console.error("Private booking checkout failed", {
+      requestId,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      databaseCode: typeof details.code === "string" ? details.code : undefined,
+      constraint: typeof details.constraint === "string" ? details.constraint : undefined,
+      table: typeof details.table === "string" ? details.table : undefined,
+      column: typeof details.column === "string" ? details.column : undefined,
+    });
+    return NextResponse.json({ error: safeErrorMessage(error), requestId }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 }

@@ -21,7 +21,10 @@ export function PrivateBookingCheckout(props: {
         body: JSON.stringify({ categoryId, bookerName: formData.get("name"), bookerPhone: formData.get("phone"), bookerEmail: formData.get("email"), occupants }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error ?? "Could not start checkout.");
+      if (!response.ok) {
+        const message = typeof body.error === "string" ? body.error : "Could not start checkout.";
+        throw new Error(typeof body.requestId === "string" ? `${message} (Reference: ${body.requestId})` : message);
+      }
       if (typeof body.redirectUrl !== "string" || !body.redirectUrl) throw new Error("Payment checkout did not return a redirect link. Please try again.");
       window.location.assign(body.redirectUrl);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not start checkout."); setBusy(false); }
