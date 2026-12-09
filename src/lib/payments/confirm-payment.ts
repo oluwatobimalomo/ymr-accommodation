@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { accommodationCategories, bedspaces, bookingOrders, bookingOccupants, bookings, emailOutbox, inventoryHolds, lodges, paymentTransactions, privateUnitAllocations, rooms, supportTicketMessages, supportTickets } from "@/db/schema";
+import { accommodationCategories, bedspaces, bookingOrders, bookingOccupants, bookings, emailOutbox, inventoryHolds, lodges, paymentTransactions, privateBookingInvites, privateUnitAllocations, rooms, supportTicketMessages, supportTickets } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { formatNaira } from "@/lib/format-currency";
 import { formatDateOnly } from "@/lib/format-date";
@@ -284,6 +284,16 @@ async function confirmOrderPayment(
 
   await tx.update(bookingOrders).set({ paymentStatus: "PAID", updatedAt: new Date() }).where(eq(bookingOrders.id, order.id));
   await tx.update(bookings).set({ paymentStatus: "PAID", accommodationStatus: "ALLOCATED", allocationStatus: "FULLY_ALLOCATED", updatedAt: new Date() }).where(eq(bookings.checkoutOrderId, order.id));
+  const invitationHolds = await tx.select({ bookingInviteId: inventoryHolds.bookingInviteId }).from(inventoryHolds)
+    .where(and(inArray(inventoryHolds.bookingId, orderBookings.map((booking) => booking.id)), isNotNull(inventoryHolds.bookingInviteId)));
+  const inviteUsage = new Map<string, number>();
+  for (const hold of invitationHolds) if (hold.bookingInviteId) inviteUsage.set(hold.bookingInviteId, (inviteUsage.get(hold.bookingInviteId) ?? 0) + 1);
+  for (const [inviteId, count] of inviteUsage) {
+    const [invite] = await tx.select().from(privateBookingInvites).where(eq(privateBookingInvites.id, inviteId)).for("update").limit(1);
+    if (!invite) continue;
+    const usedQuantity = Math.min(invite.reservedQuantity, invite.usedQuantity + count);
+    await tx.update(privateBookingInvites).set({ usedQuantity, status: usedQuantity >= invite.reservedQuantity ? "COMPLETED" : invite.status }).where(eq(privateBookingInvites.id, inviteId));
+  }
   await tx.delete(inventoryHolds).where(inArray(inventoryHolds.bookingId, orderBookings.map((booking) => booking.id)));
   await enqueueBookingEmails(tx, {
     dedupeBase: order.id,

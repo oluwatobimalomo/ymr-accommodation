@@ -9,6 +9,7 @@ import { ImageUploadInput } from "@/components/ImageUploadInput";
 import { ApartmentStayDates } from "@/components/ApartmentStayDates";
 import { ApartmentAmenitiesForm } from "@/components/ApartmentAmenitiesForm";
 import { ApartmentRoomInventory } from "@/components/ApartmentRoomInventory";
+import { PrivateBookingInvites } from "@/components/PrivateBookingInvites";
 import { requireActor } from "@/lib/auth/require";
 import { can } from "@/lib/authz/authorize";
 import { getApartmentDetail, getApartmentInventory, getApartmentOrders } from "@/lib/inventory/apartments";
@@ -32,7 +33,7 @@ export default async function ApartmentDetailPage({
   if (!can(actor, "inventory.read")) notFound();
   const { id } = await params;
   const { error, tab: requestedTab } = await searchParams;
-  const tab = requestedTab === "orders" || requestedTab === "inventory" ? requestedTab : "customize";
+  const tab = requestedTab === "orders" || requestedTab === "inventory" || requestedTab === "private" ? requestedTab : "customize";
   const detail = await getApartmentDetail(id);
   if (!detail) notFound();
   const { unit, category, facilityIds, overviewFacilityIds } = detail;
@@ -53,8 +54,11 @@ export default async function ApartmentDetailPage({
       <nav className="admin-tabs" aria-label="Apartment management">
         <Link aria-current={tab === "orders" ? "page" : undefined} href={`?tab=orders`}>Orders</Link>
         <Link aria-current={tab === "inventory" ? "page" : undefined} href={`?tab=inventory`}>Inventory</Link>
+        {canWrite && <Link aria-current={tab === "private" ? "page" : undefined} href={`?tab=private`}>Private links</Link>}
         <Link aria-current={tab === "customize" ? "page" : undefined} href={`?tab=customize`}>Customize</Link>
       </nav>
+
+      {tab === "private" && canWrite && <PrivateBookingInvites categoryId={category.id} mode={category.mode} genderRestriction={category.genderRestriction} />}
 
       {tab === "inventory" && inventory && <section className="card stack">
         <div><h2>Inventory</h2><p className="listing-meta">{inventory.available} available of {inventory.stock} listed units. {inventory.available <= category.lowStockAlert ? "Low stock alert threshold reached." : ""}</p></div>

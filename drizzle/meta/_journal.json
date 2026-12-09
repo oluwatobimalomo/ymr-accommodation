@@ -246,6 +246,13 @@
       "when": 1796070000000,
       "tag": "0034_apartment_amenity_options",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796080000000,
+      "tag": "0035_private_booking_invites",
+      "breakpoints": true
     }
   ]
 }

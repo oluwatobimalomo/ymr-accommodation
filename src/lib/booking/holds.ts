@@ -1,7 +1,7 @@
-import { and, eq, gt, inArray, isNull, lt, ne, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, isNotNull, lt, ne, or } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
 import { getDb } from "@/db/client";
-import { accommodationUnits, bedspaces, bookingOccupants, bookings, inventoryHolds, privateUnitAllocations, rooms } from "@/db/schema";
+import { accommodationUnits, bedspaces, bookingOccupants, bookings, inventoryHolds, privateBookingInvites, privateUnitAllocations, rooms } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 
 export class InventoryUnavailableError extends Error {
@@ -54,7 +54,16 @@ async function releaseUnpaidBookingInventory(
     .where(eq(bookingOccupants.bookingId, booking.id));
   // If one bedspace in a multi-person checkout expired, release every hold
   // for that booking so its other spaces don't remain stranded until later.
-  await tx.delete(inventoryHolds).where(eq(inventoryHolds.bookingId, booking.id));
+  const inviteHolds = await tx.select().from(inventoryHolds).where(and(eq(inventoryHolds.bookingId, booking.id), isNotNull(inventoryHolds.bookingInviteId)));
+  for (const hold of inviteHolds) {
+    const [invite] = hold.bookingInviteId ? await tx.select().from(privateBookingInvites).where(eq(privateBookingInvites.id, hold.bookingInviteId)).limit(1) : [];
+    if (invite?.status === "ACTIVE" && invite.expiresAt > now) {
+      await tx.update(inventoryHolds).set({ bookingId: null, expiresAt: invite.expiresAt }).where(eq(inventoryHolds.id, hold.id));
+    } else {
+      await tx.delete(inventoryHolds).where(eq(inventoryHolds.id, hold.id));
+    }
+  }
+  await tx.delete(inventoryHolds).where(and(eq(inventoryHolds.bookingId, booking.id), isNull(inventoryHolds.bookingInviteId)));
 
   if (released.length) {
     await recordAudit(tx, {
@@ -88,7 +97,10 @@ async function releaseUnpaidBookingInventory(
 export async function sweepExpiredHolds(tx: DbOrTx): Promise<HoldSweepResult> {
   const now = new Date();
   const releaseBefore = new Date(now.getTime() - PAYMENT_SETTLEMENT_GRACE_MS);
-  const expired = await tx.select().from(inventoryHolds).where(lt(inventoryHolds.expiresAt, releaseBefore)).limit(250);
+  const expired = await tx.select().from(inventoryHolds).where(or(
+    and(lt(inventoryHolds.expiresAt, releaseBefore), or(isNull(inventoryHolds.bookingInviteId), isNotNull(inventoryHolds.bookingId))),
+    and(lt(inventoryHolds.expiresAt, now), isNotNull(inventoryHolds.bookingInviteId), isNull(inventoryHolds.bookingId)),
+  )).limit(250);
   const expiredBookingIds = [...new Set(expired.map((hold) => hold.bookingId).filter((id): id is string => id !== null))];
   let bookingsExpired = 0;
   let staleAllocationsReleased = 0;
@@ -122,7 +134,12 @@ export async function sweepExpiredHolds(tx: DbOrTx): Promise<HoldSweepResult> {
   }
 
   if (expired.length) {
-    await tx.delete(inventoryHolds).where(inArray(inventoryHolds.id, expired.map((hold) => hold.id)));
+    const expiredInviteHolds = expired.filter((hold) => hold.bookingInviteId && !hold.bookingId);
+    if (expiredInviteHolds.length) {
+      await tx.update(privateBookingInvites).set({ status: "EXPIRED" }).where(and(inArray(privateBookingInvites.id, [...new Set(expiredInviteHolds.map((hold) => hold.bookingInviteId!))]), eq(privateBookingInvites.status, "ACTIVE")));
+    }
+    const unlinked = expired.filter((hold) => !hold.bookingId);
+    if (unlinked.length) await tx.delete(inventoryHolds).where(inArray(inventoryHolds.id, unlinked.map((hold) => hold.id)));
   }
   return { expiredHoldsRemoved: expired.length, bookingsExpired, staleAllocationsReleased };
 }

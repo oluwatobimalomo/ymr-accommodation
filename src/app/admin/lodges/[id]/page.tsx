@@ -7,7 +7,7 @@ import { ImageThumb } from "@/components/ImageThumb";
 import { AutoSubmitSelect } from "@/components/AutoSubmitSelect";
 import { requireActor } from "@/lib/auth/require";
 import { can } from "@/lib/authz/authorize";
-import { listApartmentsForLodge } from "@/lib/inventory/apartments";
+import { getLodgeApartmentOverview, listApartmentsForLodge } from "@/lib/inventory/apartments";
 import { getLodge } from "@/lib/inventory/lodges";
 import { formatNaira } from "@/lib/format-currency";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
@@ -22,13 +22,14 @@ export default async function LodgeDetailPage({
   searchParams: Promise<{ error?: string; q?: string; sort?: string }>;
 }) {
   const actor = await requireActor();
-  if (!can(actor, "inventory.read")) notFound();
+  if (!can(actor, "inventory.read") && !actor.scopedPermissions.has("inventory.read")) notFound();
   const { id } = await params;
   const { error, q, sort } = await searchParams;
   const lodge = await getLodge(id);
   if (!lodge) notFound();
+  if (!can(actor, "inventory.read", { lodgeId: lodge.id })) notFound();
   const query = q?.trim().toLocaleLowerCase() ?? "";
-  const allApartments = await listApartmentsForLodge(id);
+  const [allApartments, apartmentOverview] = await Promise.all([listApartmentsForLodge(id), getLodgeApartmentOverview(id)]);
   const apartments = allApartments
     .filter((apartment) => !query || apartment.name.toLocaleLowerCase().includes(query))
     .sort((a, b) => {
@@ -39,7 +40,17 @@ export default async function LodgeDetailPage({
     });
   const privateApartments = apartments.filter((apartment) => apartment.mode === "PRIVATE");
   const sharedApartments = apartments.filter((apartment) => apartment.mode === "SHARED");
-  const canWrite = can(actor, "inventory.write");
+  const canWrite = can(actor, "inventory.write", { lodgeId: lodge.id });
+  const canSeeBookings = can(actor, "booking.read", { lodgeId: lodge.id });
+  const canSeePayments = can(actor, "payment.read", { lodgeId: lodge.id });
+  const totalRoomsOrUnits = apartmentOverview.reduce((sum, item) => sum + item.roomsOrUnits, 0);
+  const totalSpaces = apartmentOverview.reduce((sum, item) => sum + item.totalSpaces, 0);
+  const totalAvailable = apartmentOverview.reduce((sum, item) => sum + item.available, 0);
+  const totalHeld = apartmentOverview.reduce((sum, item) => sum + item.held, 0);
+  const totalOccupied = apartmentOverview.reduce((sum, item) => sum + item.occupied, 0);
+  const totalReceived = apartmentOverview.reduce((sum, item) => sum + item.receivedMinor, 0);
+  const totalRefunded = apartmentOverview.reduce((sum, item) => sum + item.refundedMinor, 0);
+  const totalPaidBookings = apartmentOverview.reduce((sum, item) => sum + item.paidBookings, 0);
 
   function ApartmentCards({ items }: { items: typeof apartments }) {
     return (
@@ -96,6 +107,36 @@ export default async function LodgeDetailPage({
           <span><strong>Phone Number:</strong> {lodge.contactPhone || "Not provided"}</span>
         </div>
         {lodge.images.length > 0 && <div className="lodge-photo-strip">{lodge.images.map((src, i) => <ImageThumb key={i} src={src} alt={`${lodge.name} photo ${i + 1}`} aspect="16/10" />)}</div>}
+      </section>
+
+      <section className="stack" aria-labelledby="lodge-operations-heading">
+        <div className="admin-page-heading"><div><span className="eyebrow">Live lodge snapshot</span><h2 id="lodge-operations-heading">Rooms, availability & payments</h2><p>Availability reflects paid allocations and active checkout holds. Shared apartments show bedspaces; private apartments show bookable units.</p></div></div>
+        <section className="occupancy-report-summary" aria-label="Lodge totals">
+          <article className="card"><span>Apartments</span><strong>{apartmentOverview.length}</strong><small>Listings in this lodge</small></article>
+          <article className="card"><span>Rooms / units</span><strong>{totalRoomsOrUnits}</strong><small>Current active inventory</small></article>
+          <article className="card"><span>Total spaces</span><strong>{totalSpaces}</strong><small>Bedspaces and private units</small></article>
+          <article className="card"><span>Available</span><strong>{totalAvailable}</strong><small>Bedspaces or private units</small></article>
+          <article className="card"><span>On checkout hold</span><strong>{totalHeld}</strong><small>Temporary reservations</small></article>
+          <article className="card"><span>Occupied</span><strong>{totalOccupied}</strong><small>Paid, allocated spaces</small></article>
+          {canSeePayments && <article className="card"><span>Paid booking value</span><strong>{formatNaira(totalReceived)}</strong><small>{formatNaira(totalRefunded)} refunded</small></article>}
+        </section>
+        <section className="card data-table-card" aria-label="Apartment inventory and payment summary">
+          <div className="data-table-heading"><div><h3>Apartment summary</h3><span>{apartmentOverview.length} apartments · {canSeeBookings ? `${totalPaidBookings} paid bookings` : "Bookings hidden"}</span></div></div>
+          {apartmentOverview.length ? <div className="data-table-wrap"><table className="data-table">
+            <thead><tr><th scope="col">Apartment</th><th scope="col">Mode</th><th scope="col">Rooms / units</th><th scope="col">Rooms with space</th><th scope="col">Spaces available</th><th scope="col">On hold</th><th scope="col">Occupied</th>{canSeeBookings && <th scope="col">Paid bookings</th>}{canSeePayments && <th scope="col">Paid value</th>}</tr></thead>
+            <tbody>{apartmentOverview.map((item) => <tr key={item.categoryId}>
+              <td data-label="Apartment">{item.name}<small>{item.listingStatus === "ACTIVE" ? "Listed" : "Hidden from booking"}</small></td>
+              <td data-label="Mode">{item.mode === "SHARED" ? "Shared" : "Private"}</td>
+              <td className="table-cell-nowrap" data-label="Rooms / units">{item.roomsOrUnits}</td>
+              <td className="table-cell-nowrap" data-label="Rooms with space">{item.roomsLeft}</td>
+              <td className="table-cell-nowrap" data-label="Spaces available">{item.available} {item.mode === "SHARED" ? "bedspaces" : "units"}</td>
+              <td className="table-cell-nowrap" data-label="On hold">{item.held}</td>
+              <td className="table-cell-nowrap" data-label="Occupied">{item.occupied}</td>
+              {canSeeBookings && <td className="table-cell-nowrap" data-label="Paid bookings">{item.paidBookings}</td>}
+              {canSeePayments && <td className="table-cell-nowrap" data-label="Paid value">{formatNaira(item.receivedMinor)}{item.refundedMinor > 0 && <small>{formatNaira(item.refundedMinor)} refunded</small>}</td>}
+            </tr>)}</tbody>
+          </table></div> : <div className="empty-state"><h3>No apartments yet</h3><p>Add an apartment to see its inventory and payment summary here.</p></div>}
+        </section>
       </section>
 
       </div>

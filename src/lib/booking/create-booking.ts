@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import {
   accommodationCategories,
@@ -10,6 +10,7 @@ import {
   events,
   inventoryHolds,
   lodges,
+  privateBookingInvites,
   rooms,
 } from "@/db/schema";
 import { autoHoldBedspaces, autoHoldUnit, holdBedspace, holdEntireRoom, holdUnit, InventoryUnavailableError } from "./holds";
@@ -19,6 +20,7 @@ import { quoteCoupon, recordBookingCouponRedemption, recordOrderCouponRedemption
 import { enqueueBookingEmails } from "@/lib/payments/confirm-payment";
 import { processPendingEmails } from "@/lib/email/outbox";
 import type { Actor } from "@/lib/authz/authorize";
+import { hashPrivateBookingToken } from "./private-invites";
 
 export interface OccupantInput {
   name: string;
@@ -56,6 +58,8 @@ export interface CreateBookingOrderInput {
   giftRecipient?: { name: string; phone: string; email: string };
   items: Array<Omit<CreateBookingInput, "bookerName" | "bookerPhone" | "bookerEmail" | "couponCode">>;
   couponCode?: string;
+  /** Internal checkout-only token for a recipient-bound invitation. */
+  privateInviteToken?: string;
 }
 
 export interface CreateBookingOrderResult {
@@ -123,6 +127,21 @@ async function createBookingOrderInternal(
   }
 
   return getDb().transaction(async (tx) => {
+    let privateInvite: typeof privateBookingInvites.$inferSelect | undefined;
+    if (input.privateInviteToken) {
+      [privateInvite] = await tx.select().from(privateBookingInvites)
+        .where(eq(privateBookingInvites.tokenHash, hashPrivateBookingToken(input.privateInviteToken))).for("update").limit(1);
+      const quantity = input.items.reduce((total, item) => total + item.occupants.length, 0);
+      if (!privateInvite || privateInvite.status !== "ACTIVE" || privateInvite.expiresAt <= new Date()) throw new InventoryUnavailableError("This private booking link has expired or is no longer active.");
+      if (privateInvite.recipientEmail !== input.bookerEmail.trim().toLowerCase()) throw new Error("Use the email address this private booking link was sent to.");
+      if (input.items.length !== 1 || input.items[0]?.categoryId !== privateInvite.categoryId) throw new Error("This link is only valid for the apartment in the invitation.");
+      if (privateInvite.recipientGender && input.items[0]!.occupants.some((occupant) => occupant.gender !== privateInvite!.recipientGender)) {
+        throw new Error(`This invitation is reserved for ${privateInvite.recipientGender.toLowerCase()} guests.`);
+      }
+      const inviteHolds = await tx.select({ id: inventoryHolds.id }).from(inventoryHolds)
+        .where(and(eq(inventoryHolds.bookingInviteId, privateInvite.id), isNull(inventoryHolds.bookingId)));
+      if (quantity < 1 || quantity > inviteHolds.length || quantity > privateInvite.reservedQuantity - privateInvite.usedQuantity) throw new InventoryUnavailableError("The requested spaces are no longer available on this private link.");
+    }
     const details = [] as Array<{ category: typeof accommodationCategories.$inferSelect; lodge: typeof lodges.$inferSelect; event: typeof events.$inferSelect; item: CreateBookingOrderInput["items"][number] }>;
     for (const item of input.items) {
       const [category] = await tx.select().from(accommodationCategories).where(eq(accommodationCategories.id, item.categoryId)).limit(1);
@@ -206,7 +225,7 @@ async function createBookingOrderInternal(
         bookerName: input.bookerName,
         bookerPhone: input.bookerPhone,
         bookerEmail: input.bookerEmail,
-      }, order.id, index === 0 ? reference : undefined, { amountMinor: complimentary ? itemSubtotal : itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null, allowZero: Boolean(complimentary), isComplimentary: Boolean(complimentary) }));
+      }, order.id, index === 0 ? reference : undefined, { amountMinor: complimentary ? itemSubtotal : itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null, allowZero: Boolean(complimentary), isComplimentary: Boolean(complimentary), bookingInviteId: privateInvite?.id }));
     }
     if (complimentary) {
       const bookingIds = created.map((booking) => booking.bookingId);
@@ -228,7 +247,7 @@ async function createBookingInTransaction(
   input: CreateBookingInput,
   checkoutOrderId?: string,
   referenceOverride?: string,
-  pricingOverride?: { amountMinor: number; discountMinor: number; couponCode: string | null; allowZero?: boolean; isComplimentary?: boolean },
+  pricingOverride?: { amountMinor: number; discountMinor: number; couponCode: string | null; allowZero?: boolean; isComplimentary?: boolean; bookingInviteId?: string },
 ): Promise<CreateBookingResult> {
     assertNonEmptyName(input.bookerName, "Booker name");
     assertNonEmptyName(input.bookerPhone, "Phone number");
@@ -264,7 +283,7 @@ async function createBookingInTransaction(
     if (amountMinor <= 0 && !pricingOverride?.allowZero) throw new Error("The discount cannot cover the entire booking total. Choose a smaller fixed discount.");
     const couponCode = pricingOverride?.couponCode ?? coupon?.code ?? null;
 
-    const assignments = await resolveAssignments(tx, category, input, occupantCount, event.holdMinutes);
+    const assignments = await resolveAssignments(tx, category, input, occupantCount, event.holdMinutes, pricingOverride?.bookingInviteId);
     if (category.mode === "SHARED") {
       const assignedBedspaceIds = assignments.map((assignment) => assignment.bedspaceId).filter((id): id is string => !!id);
       const assignedRooms = assignedBedspaceIds.length ? await tx.select({ bedspaceId: bedspaces.id, roomName: rooms.name, genderRestriction: rooms.genderRestriction })
@@ -343,11 +362,11 @@ async function createBookingInTransaction(
     if (targetBedspaceIds.length) {
       await tx
         .update(inventoryHolds)
-        .set({ bookingId: booking.id })
+        .set({ bookingId: booking.id, expiresAt: new Date(Date.now() + event.holdMinutes * 60_000) })
         .where(inArray(inventoryHolds.bedspaceId, targetBedspaceIds));
     }
     if (targetUnitIds.length) {
-      await tx.update(inventoryHolds).set({ bookingId: booking.id }).where(inArray(inventoryHolds.unitId, targetUnitIds));
+      await tx.update(inventoryHolds).set({ bookingId: booking.id, expiresAt: new Date(Date.now() + event.holdMinutes * 60_000) }).where(inArray(inventoryHolds.unitId, targetUnitIds));
     }
 
     return { reference, bookingId: booking.id, amountMinor, currency: event.currency };
@@ -363,7 +382,28 @@ async function resolveAssignments(
   input: CreateBookingInput,
   occupantCount: number,
   holdMinutes: number,
+  bookingInviteId?: string,
 ): Promise<Assignment[]> {
+  if (bookingInviteId) {
+    if (category.mode === "SHARED") {
+      const holds = await tx.select({ bedspaceId: bedspaces.id, roomName: rooms.name, genderRestriction: rooms.genderRestriction })
+        .from(inventoryHolds).innerJoin(bedspaces, eq(bedspaces.id, inventoryHolds.bedspaceId)).innerJoin(rooms, eq(rooms.id, bedspaces.roomId))
+        .where(and(eq(inventoryHolds.bookingInviteId, bookingInviteId), isNull(inventoryHolds.bookingId), eq(bedspaces.status, "AVAILABLE"))).for("update");
+      if (holds.length < occupantCount) throw new InventoryUnavailableError("The reserved spaces for this link are no longer available.");
+      const available = [...holds];
+      return input.occupants.map((occupant) => {
+        const index = available.findIndex((hold) => hold.genderRestriction === "ANY" || hold.genderRestriction === occupant.gender);
+        if (index < 0) throw new InventoryUnavailableError("This invitation does not have enough spaces for the selected guest genders.");
+        return { bedspaceId: available.splice(index, 1)[0]!.bedspaceId };
+      });
+    }
+    const units = await tx.select({ id: accommodationUnits.id }).from(accommodationUnits).where(eq(accommodationUnits.categoryId, category.id));
+    const holds = await tx.select({ unitId: inventoryHolds.unitId }).from(inventoryHolds)
+      .where(and(eq(inventoryHolds.bookingInviteId, bookingInviteId), isNull(inventoryHolds.bookingId), inArray(inventoryHolds.unitId, units.map((unit) => unit.id))))
+      .for("update").limit(occupantCount);
+    if (holds.length < occupantCount) throw new InventoryUnavailableError("The reserved apartments for this link are no longer available.");
+    return holds.map((hold) => ({ unitId: hold.unitId! }));
+  }
   if (category.mode === "SHARED") {
     if (input.entireRoomId) {
       if (!category.allowEntireRoomBooking) throw new Error("Booking an entire room is not available for this category.");

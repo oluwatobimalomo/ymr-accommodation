@@ -7480,3 +7480,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
     grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   }
 }
+.private-booking-link { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px; border:1px solid var(--color-border,#dfe6e1); border-radius:12px; background:#f8faf8; }
+.private-booking-link code { overflow-wrap:anywhere; color:var(--color-ink,#1f3f35); }
+.private-booking-invite { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 0; border-top:1px solid #e6ebe7; }
+.private-booking-invite > div:first-child { display:grid; gap:4px; }
+.private-booking-invite span, .private-booking-invite small { color:var(--color-ink-muted,#66736d); }
+.private-booking-checkout h2, .private-booking-checkout h3 { margin:0; }
+.private-guest-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.private-booking-page { max-width:900px; padding-block:32px; }
+@media(max-width:650px){.private-booking-link,.private-booking-invite{align-items:stretch;flex-direction:column}.private-booking-link .btn{width:100%}.private-guest-fields{grid-template-columns:1fr}}

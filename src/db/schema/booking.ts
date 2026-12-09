@@ -6,6 +6,22 @@ import { bookingOrders } from "./booking-orders";
 import { users } from "./auth";
 import { accommodationStatus, allocationStatus, occupantGender, paymentStatus } from "./enums";
 
+/** A recipient-bound invitation with inventory reserved until its expiry. */
+export const privateBookingInvites = pgTable("private_booking_invites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  categoryId: uuid("category_id").notNull().references(() => accommodationCategories.id, { onDelete: "restrict" }),
+  tokenHash: char("token_hash", { length: 64 }).notNull().unique(),
+  recipientName: text("recipient_name").notNull(),
+  recipientEmail: text("recipient_email").notNull(),
+  recipientGender: occupantGender("recipient_gender"),
+  reservedQuantity: integer("reserved_quantity").notNull(),
+  usedQuantity: integer("used_quantity").notNull().default(0),
+  status: text("status").notNull().default("ACTIVE"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("private_booking_invites_category_created_idx").on(t.categoryId, t.createdAt)]);
+
 /**
  * A temporary claim on one piece of inventory while the customer completes
  * payment. Exactly one of bedspaceId / roomId / unitId is set, matching
@@ -18,12 +34,14 @@ import { accommodationStatus, allocationStatus, occupantGender, paymentStatus } 
 export const inventoryHolds = pgTable("inventory_holds", {
   id: uuid("id").primaryKey().defaultRandom(),
   bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: "cascade" }),
+  bookingInviteId: uuid("booking_invite_id").references(() => privateBookingInvites.id, { onDelete: "cascade" }),
   bedspaceId: uuid("bedspace_id").references(() => bedspaces.id, { onDelete: "cascade" }),
   roomId: uuid("room_id").references(() => rooms.id, { onDelete: "cascade" }),
   unitId: uuid("unit_id").references(() => accommodationUnits.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
+  index("inventory_holds_invite_idx").on(t.bookingInviteId),
   index("inventory_holds_expires_at_idx").on(t.expiresAt),
   index("inventory_holds_bedspace_idx").on(t.bedspaceId),
   index("inventory_holds_room_idx").on(t.roomId),
