@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, isNull, lte, ne, sql, sum } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, isNull, lte, ne, or, sql, sum } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { accommodationCategories, bookingOccupants, bookingOrders, bookings, emailOutbox, inventoryHolds, keyCustody, lodges, paymentTransactions, privateUnitAllocations } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
@@ -6,7 +6,7 @@ import { authorize, authorizeAnyAssignedLodge, type Actor } from "@/lib/authz/au
 import { bookingCancellationEmailMessage } from "@/lib/email/booking-cancellation-message";
 import { processPendingEmails } from "@/lib/email/outbox";
 
-export interface BookingListFilters { status?: string; lodgeId?: string; from?: string; to?: string; page?: string; all?: boolean }
+export interface BookingListFilters { status?: string; lodgeId?: string; from?: string; to?: string; q?: string; page?: string; all?: boolean }
 
 export async function getBookingsDashboard(actor: Actor, filters: BookingListFilters = {}) {
   authorizeAnyAssignedLodge(actor, "booking.read");
@@ -29,6 +29,15 @@ export async function getBookingsDashboard(actor: Actor, filters: BookingListFil
   if (filters.lodgeId && globallyScoped) where.push(eq(lodges.id, filters.lodgeId));
   if (filters.from && !Number.isNaN(Date.parse(filters.from))) where.push(gte(bookings.createdAt, new Date(`${filters.from}T00:00:00`)));
   if (filters.to && !Number.isNaN(Date.parse(filters.to))) where.push(lte(bookings.createdAt, new Date(`${filters.to}T23:59:59.999`)));
+  const search = filters.q?.trim().slice(0, 100);
+  if (search) {
+    const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+    where.push(or(
+      ilike(bookings.reference, pattern),
+      ilike(bookings.bookerName, pattern),
+      sql`exists (select 1 from booking_occupants as searched_occupant where searched_occupant.booking_id = ${bookings.id} and searched_occupant.name ilike ${pattern})`,
+    )!);
+  }
   const condition = where.length ? and(...where) : undefined;
   const page = Math.max(1, Number.parseInt(filters.page ?? "1", 10) || 1);
   const limit = 100;

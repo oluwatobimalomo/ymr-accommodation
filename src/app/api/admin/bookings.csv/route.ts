@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   const selected = params.getAll("column").filter((key): key is keyof typeof columns => key in columns);
   const keys = selected.length ? [...new Set(selected)] : Object.keys(columns) as Array<keyof typeof columns>;
   try {
-    const data = await getBookingsDashboard(actor, { status: params.get("status") ?? undefined, lodgeId: params.get("lodgeId") ?? undefined, from: params.get("from") ?? undefined, to: params.get("to") ?? undefined, all: true });
+    const data = await getBookingsDashboard(actor, { status: params.get("status") ?? undefined, lodgeId: params.get("lodgeId") ?? undefined, from: params.get("from") ?? undefined, to: params.get("to") ?? undefined, q: params.get("q") ?? undefined, all: true });
     const canSeeFinancials = actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read");
     const permittedKeys = canSeeFinancials ? keys : keys.filter((key) => key !== "amount" && key !== "payment");
     const lines = [[...permittedKeys.map((key) => columns[key][0])], ...data.rows.map((row) => permittedKeys.map((key) => columns[key][1](row as never)))].map((line) => line.map((value) => csvCell(value)).join(","));
