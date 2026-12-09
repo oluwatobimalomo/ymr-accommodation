@@ -39,6 +39,7 @@ export default async function ApartmentDetailPage({
   const { unit, category, facilityIds, overviewFacilityIds } = detail;
   const lodge = await getLodge(category.lodgeId);
   const inventory = await getApartmentInventory(id);
+  const currentBedspacesPerRoom = detail.rooms.find(({ room }) => room.status === "ACTIVE")?.bedspaceList.filter((space) => space.status !== "RETIRED").length || 2;
   const orders = tab === "orders" ? (await getApartmentOrders(actor, id) ?? []) : [];
   const allFacilities = (await listFacilities()).filter((facility) => !["bed", "air conditioning"].includes(facility.name.trim().toLowerCase()));
   const canWrite = can(actor, "inventory.write");
@@ -58,7 +59,7 @@ export default async function ApartmentDetailPage({
         <Link aria-current={tab === "customize" ? "page" : undefined} href={`?tab=customize`}>Customize</Link>
       </nav>
 
-      {tab === "private" && canWrite && <PrivateBookingInvites categoryId={category.id} mode={category.mode} genderRestriction={category.genderRestriction} />}
+      {tab === "private" && canWrite && <PrivateBookingInvites categoryId={category.id} unitId={unit.id} mode={category.mode} genderRestriction={category.genderRestriction} currentBedspacesPerRoom={currentBedspacesPerRoom} />}
 
       {tab === "inventory" && inventory && <section className="card stack">
         <div><h2>Inventory</h2><p className="listing-meta">{inventory.available} available of {inventory.stock} listed units. {inventory.available <= category.lowStockAlert ? "Low stock alert threshold reached." : ""}</p></div>
