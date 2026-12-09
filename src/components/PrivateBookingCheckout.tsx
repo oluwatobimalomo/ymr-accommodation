@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 export function PrivateBookingCheckout(props: {
   token: string; categoryId: string; email: string; recipientName: string; mode: "PRIVATE" | "SHARED"; recipientGender?: string | null; pricePerOccupant: boolean; maxQuantity: number; unitPriceMinor: number; currency: string;
@@ -20,13 +20,21 @@ export function PrivateBookingCheckout(props: {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ categoryId, bookerName: formData.get("name"), bookerPhone: formData.get("phone"), bookerEmail: formData.get("email"), occupants }),
       });
-      const body = await response.json();
+      const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error ?? "Could not start checkout.");
+      if (typeof body.redirectUrl !== "string" || !body.redirectUrl) throw new Error("Payment checkout did not return a redirect link. Please try again.");
       window.location.assign(body.redirectUrl);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not start checkout."); setBusy(false); }
   }
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    // React form actions reset uncontrolled fields when their promise resolves,
+    // including when checkout failed and the error was handled. Submit manually
+    // so guests can correct an issue without re-entering their details.
+    void submit(new FormData(event.currentTarget));
+  }
   const amount = new Intl.NumberFormat("en-NG", { style: "currency", currency, maximumFractionDigits: 0 }).format(unitPriceMinor / 100);
-  return <form className="stack private-booking-checkout" action={submit}>
+  return <form className="stack private-booking-checkout" onSubmit={handleSubmit}>
     <h2>Complete your reservation</h2>
     <label className="field">Your full name<input name="name" defaultValue={recipientName} autoComplete="name" required /></label>
     <label className="field">Phone number<input name="phone" type="tel" autoComplete="tel" required /></label>
