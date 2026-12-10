@@ -50,5 +50,5 @@ export function supportWhatsappUrl(input: {
   const category = CATEGORY_LABELS[input.category] ?? input.category.replace(/_/g, " ").toLowerCase();
   const name = input.customerName.trim();
   const message = `Hello, ${name}!\n\nI am reaching out from YMR Accommodation team with respect to your support ticket: ${input.reference} (${category}) which you submitted ${submittedAgo(input.createdAt)}.`;
-  return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+  return `https://web.whatsapp.com/send?phone=${number}&text=${encodeURIComponent(message)}`;
 }

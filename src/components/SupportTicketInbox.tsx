@@ -110,7 +110,7 @@ export function SupportTicketInbox({ tickets }: { tickets: TicketSummary[] }) {
           <section className="support-dialog-contact">
             <div><strong>{detail.ticket.customerName}</strong><a href={`mailto:${detail.ticket.customerEmail}`}>{detail.ticket.customerEmail}</a></div>
             <div><span>Phone</span><a href={`tel:${detail.ticket.customerPhone}`}>{detail.ticket.customerPhone || "Not provided"}</a></div>
-            <div><span>Preferred contact</span><strong>{detail.ticket.contactPreference === "CALL" ? "Phone call" : "WhatsApp"}</strong>{detail.ticket.contactPreference === "WHATSAPP" && whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp chat</a>}</div>
+            <div><span>Preferred contact</span><strong>{detail.ticket.contactPreference === "CALL" ? "Phone call" : "WhatsApp"}</strong>{detail.ticket.contactPreference === "WHATSAPP" && whatsappUrl && <a href={whatsappUrl} target="ymr-whatsapp-support" referrerPolicy="no-referrer">Open WhatsApp chat</a>}</div>
             <div><span>Status</span><span className={`status-pill status-${detail.ticket.status.toLowerCase().replace(/_/g, "-")}`}>{labels[detail.ticket.status]}</span></div>
           </section>
           <section className="support-dialog-messages" aria-label="Ticket conversation">

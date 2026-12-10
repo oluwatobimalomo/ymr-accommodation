@@ -27,7 +27,7 @@ export default async function AdminTicketPage({ params, searchParams }: { params
     <section className="card support-detail-contact">
       <div><span className="eyebrow">Guest</span><h2>{ticket.customerName}</h2><a href={`mailto:${ticket.customerEmail}`}>{ticket.customerEmail}</a></div>
       <div><span>Phone</span><a href={`tel:${ticket.customerPhone}`}>{ticket.customerPhone || "Not provided"}</a></div>
-      <div><span>Preferred contact</span>{ticket.contactPreference === "CALL" ? "Phone call" : <>{whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">Open WhatsApp chat</a>}</>}</div>
+      <div><span>Preferred contact</span>{ticket.contactPreference === "CALL" ? "Phone call" : <>{whatsappUrl && <a href={whatsappUrl} target="ymr-whatsapp-support" referrerPolicy="no-referrer">Open WhatsApp chat</a>}</>}</div>
       {lodge && <div><span>Lodge</span><strong>{lodge.name}</strong></div>}
     </section>
     <div className="support-detail-columns">
