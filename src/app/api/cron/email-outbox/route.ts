@@ -53,7 +53,7 @@ export async function GET(request: Request) {
     }
     const inventory = deferInventoryRelease
       ? { expiredHoldsRemoved: 0, bookingsExpired: 0, staleAllocationsReleased: 0, deferred: true }
-      : await getDb().transaction((tx) => sweepExpiredHolds(tx));
+      : await getDb().transaction((tx) => sweepExpiredHolds(tx, { repairStaleClaims: true }));
     const emailOutbox = await processPendingEmails(4);
     return NextResponse.json({ inventory, verifiedPayments, emailOutbox }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
