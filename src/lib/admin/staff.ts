@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { lodges, roles, sessions, staffAccessRequests, userLodgeAssignments, userRoles, users } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
@@ -83,6 +83,14 @@ export async function getStaffAccessNotification(actor: Actor) {
       .where(eq(staffAccessRequests.status, "PENDING")),
   ]);
   return { latest: latestRows[0] ?? null, pendingCount: pendingRows[0]?.count ?? 0 };
+}
+
+export async function countPendingStaffAccessSince(actor: Actor, since: Date): Promise<number> {
+  authorize(actor, "users.manage");
+  const [row] = await getDb().select({ count: sql<number>`count(*)`.mapWith(Number) })
+    .from(staffAccessRequests)
+    .where(and(eq(staffAccessRequests.status, "PENDING"), gte(staffAccessRequests.createdAt, since)));
+  return row?.count ?? 0;
 }
 
 /** Public self-registration: save a password, but grant no role or session before admin approval. */

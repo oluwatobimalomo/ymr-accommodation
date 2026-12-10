@@ -195,3 +195,19 @@ export async function countOpenTickets(actor: Actor): Promise<number> {
     .where(and(sql`${supportTickets.status} not in ('RESOLVED', 'CLOSED')`, assigned ? inArray(sql<string>`coalesce(${supportTickets.lodgeId}, ${accommodationCategories.lodgeId})`, assigned) : undefined));
   return row!.count;
 }
+
+export async function countOpenTicketsSince(actor: Actor, since: Date): Promise<number> {
+  authorizeAnyAssignedLodge(actor, "support.read");
+  const assigned = actor.globalPermissions.has("support.read") ? null : [...actor.lodgeIds];
+  if (assigned && !assigned.length) return 0;
+  const [row] = await getDb()
+    .select({ count: sql<number>`count(*)`.mapWith(Number) })
+    .from(supportTickets).leftJoin(bookings, eq(bookings.id, supportTickets.bookingId))
+    .leftJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))
+    .where(and(
+      sql`${supportTickets.status} not in ('RESOLVED', 'CLOSED')`,
+      gte(supportTickets.createdAt, since),
+      assigned ? inArray(sql<string>`coalesce(${supportTickets.lodgeId}, ${accommodationCategories.lodgeId})`, assigned) : undefined,
+    ));
+  return row!.count;
+}

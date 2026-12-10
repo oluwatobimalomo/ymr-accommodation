@@ -33,7 +33,7 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
   const closedCount = tickets.filter((t) => t.status === "CLOSED").length;
 
   return (
-    <div className="stack">
+    <div className="stack support-inbox-page">
       <div className="admin-page-heading"><div><span className="eyebrow">Guest care</span><h1>Support inbox</h1><p>Track requests, coordinate follow-up, and record resolutions.</p></div></div>
       <ErrorBanner error={params.error} />
       <section className="metric-grid support-metrics" aria-label="Support ticket metrics">

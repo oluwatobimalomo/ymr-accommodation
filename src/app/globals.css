@@ -2893,8 +2893,11 @@ body:has(.admin-login-shell) main > .wrap {
 .support-bell:active { transform: scale(.96); }
 .support-notification-panel { position: fixed; z-index: 120; display: grid; width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); gap: 14px; padding: 18px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid rgba(255,255,255,.82); border-radius: 16px; background: rgba(255,255,255,.96); box-shadow: 0 16px 42px rgba(20,45,38,.16), inset 0 1px 0 rgba(255,255,255,.9); color: #263a34; -webkit-backdrop-filter: blur(20px) saturate(145%); backdrop-filter: blur(20px) saturate(145%); }
 .support-notification-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.support-notification-heading > div { display: flex; align-items: center; gap: 7px; }
 .support-notification-heading strong { font-size: .98rem; }
 .support-notification-heading button { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid #e5ebe8; border-radius: 8px; background: #fff; color: #53635c; cursor: pointer; font-size: 1.2rem; }
+.support-notification-heading .support-notification-clear { width: auto; padding: 0 9px; font-size: .72rem; font-weight: 700; }
+.support-notification-heading .support-notification-clear:disabled { cursor: default; opacity: .5; }
 .support-notification-panel p { margin: 0; color: #728078; font-size: .85rem; }
 .support-notification-latest { display: grid; gap: 6px; padding: 14px; border-radius: 12px; background: #f4f8f6; }
 .support-notification-latest .eyebrow { margin: 0; font-size: .72rem; }
@@ -7492,3 +7495,34 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
 .private-inventory-toggle small { display:block; margin-top:3px; color:var(--color-ink-muted,#66736d); }
 .private-inventory-total { grid-column:1/-1; margin:0; }
 @media(max-width:650px){.private-booking-link,.private-booking-invite{align-items:stretch;flex-direction:column}.private-booking-link .btn{width:100%}.private-guest-fields{grid-template-columns:1fr}}
+
+/* Keep the support inbox and ticket workflow usable on narrow admin screens. */
+@media (max-width: 700px) {
+  .admin-main > .support-inbox-page { width: 100%; min-width: 0; }
+  .support-inbox-page .support-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .support-inbox-page .support-filters { display: grid; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 11px; padding: 14px; }
+  .support-inbox-page .support-filters > * { width: 100%; min-width: 0; max-width: 100%; }
+  .support-inbox-page .support-filters .admin-filter-heading { align-items: flex-start; flex-direction: column; gap: 3px; }
+  .support-ticket-list { display: grid; gap: 10px; min-width: 0; }
+  .support-ticket-card-link { display: grid; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px; }
+  .support-ticket-card-link > .status-pill { grid-column: 1; grid-row: auto; justify-self: start; }
+  .support-ticket-card-link .support-ticket-main { width: 100%; min-width: 0; }
+  .support-ticket-card-meta, .support-ticket-preview, .support-ticket-card-date { overflow-wrap: anywhere; word-break: break-word; }
+  .support-ticket-dialog { box-sizing: border-box; width: calc(100vw - 20px); max-width: 560px; max-height: calc(100dvh - 20px); margin: auto; padding: 0; overflow: hidden; }
+  .support-dialog-shell { width: 100%; max-height: calc(100dvh - 20px); min-width: 0; grid-template-rows: auto auto minmax(80px, 1fr) auto; overflow: hidden; }
+  .support-dialog-contact { grid-template-columns: minmax(0, 1fr); }
+  .support-dialog-actions form { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .support-dialog-actions label, .support-dialog-actions textarea, .support-dialog-actions select, .support-dialog-actions .btn { grid-column: 1; }
+  .support-ticket-page { width: 100%; min-width: 0; }
+  .support-ticket-page-heading { align-items: flex-start; flex-direction: column; }
+  .support-detail-contact { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+  .support-detail-columns { grid-template-columns: minmax(0, 1fr); }
+  .support-detail-conversation, .support-detail-tools, .support-detail-tools > * { width: 100%; min-width: 0; }
+  .support-detail-tools .btn { width: 100%; justify-self: stretch; }
+}
+
+@media (max-width: 390px) {
+  .support-inbox-page .support-metrics { grid-template-columns: minmax(0, 1fr); }
+  .support-ticket-dialog { width: calc(100vw - 12px); max-height: calc(100dvh - 12px); }
+  .support-dialog-shell { max-height: calc(100dvh - 12px); }
+}
