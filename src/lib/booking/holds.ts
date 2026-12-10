@@ -112,9 +112,9 @@ export async function sweepExpiredHolds(tx: DbOrTx): Promise<HoldSweepResult> {
     }
   }
 
-  // Repair older/orphaned claims too: a pending or failed booking with no live
-  // hold must not keep the partial unique allocation occupied indefinitely.
-  const stale = await tx.select({ bookingId: privateUnitAllocations.bookingId })
+  // Repair older/orphaned claims too: a pending, failed, or cancelled booking
+  // with no live hold must not keep a unit or bedspace occupied indefinitely.
+  const staleUnitClaims = await tx.select({ bookingId: privateUnitAllocations.bookingId })
     .from(privateUnitAllocations)
     .innerJoin(bookings, eq(bookings.id, privateUnitAllocations.bookingId))
     .where(and(
@@ -122,13 +122,23 @@ export async function sweepExpiredHolds(tx: DbOrTx): Promise<HoldSweepResult> {
       or(ne(bookings.paymentStatus, "PAID"), eq(bookings.accommodationStatus, "CANCELLED")),
     ))
     .limit(250);
-  const staleBookingIds = [...new Set(stale.map((row) => row.bookingId))];
+  const staleBedspaceClaims = await tx.select({ bookingId: bookingOccupants.bookingId })
+    .from(bookingOccupants)
+    .innerJoin(bookings, eq(bookings.id, bookingOccupants.bookingId))
+    .where(and(
+      isNotNull(bookingOccupants.bedspaceId),
+      or(ne(bookings.paymentStatus, "PAID"), eq(bookings.accommodationStatus, "CANCELLED")),
+    ))
+    .limit(250);
+  const staleBookingIds = [...new Set([...staleUnitClaims, ...staleBedspaceClaims].map((row) => row.bookingId))];
   for (const bookingId of staleBookingIds) {
     const [booking] = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).for("update").limit(1);
     if (!booking || booking.accommodationStatus === "CHECKED_IN" || booking.accommodationStatus === "CHECKED_OUT") continue;
     if (booking.paymentStatus === "PAID" && booking.accommodationStatus !== "CANCELLED") continue;
     const [activeHold] = await tx.select({ id: inventoryHolds.id }).from(inventoryHolds)
-      .where(and(eq(inventoryHolds.bookingId, bookingId), gt(inventoryHolds.expiresAt, now))).limit(1);
+      // Preserve the callback grace window for attempts that expired moments
+      // ago; the cron verifies those with Paystack before releasing inventory.
+      .where(and(eq(inventoryHolds.bookingId, bookingId), gt(inventoryHolds.expiresAt, releaseBefore))).limit(1);
     if (activeHold) continue;
     if (await releaseUnpaidBookingInventory(tx, booking, "stale allocation without an active checkout hold", true)) staleAllocationsReleased++;
   }
