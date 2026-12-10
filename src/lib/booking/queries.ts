@@ -42,12 +42,12 @@ export async function listActiveLodges() {
   const [activeLodges, prices] = await Promise.all([db.select({
     id: lodges.id, name: lodges.name, slug: lodges.slug, description: lodges.description, address: lodges.address, proximityKm: lodges.proximityKm,
     imageRefs: sql<string[]>`COALESCE(ARRAY(SELECT CASE WHEN photo.image_value LIKE 'data:image/%' THEN '' ELSE photo.image_value END FROM unnest(${lodges.images}) WITH ORDINALITY AS photo(image_value, image_order) ORDER BY photo.image_order), ARRAY[]::text[])`,
-  }).from(lodges).innerJoin(events, eq(events.id, lodges.eventId)).where(and(eq(lodges.status, "ACTIVE"), eq(events.status, "OPEN"))).orderBy(lodges.name), db
+  }).from(lodges).innerJoin(events, eq(events.id, lodges.eventId)).where(and(eq(lodges.status, "ACTIVE"), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN"))).orderBy(lodges.name), db
     .select({ lodgeId: accommodationCategories.lodgeId, minimumPriceMinor: min(accommodationCategories.defaultPriceMinor), apartmentTypes: sql<number>`count(*)`.mapWith(Number), privateTypes: sql<number>`count(*) filter (where ${accommodationCategories.mode} = 'PRIVATE')`.mapWith(Number), sharedTypes: sql<number>`count(*) filter (where ${accommodationCategories.mode} = 'SHARED')`.mapWith(Number), minimumPricingModel: sql<string>`(array_agg(${accommodationCategories.pricingModel} order by ${accommodationCategories.defaultPriceMinor} asc))[1]` })
     .from(accommodationCategories)
     .innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId))
     .innerJoin(events, eq(events.id, lodges.eventId))
-    .where(and(eq(accommodationCategories.status, "ACTIVE"), eq(lodges.status, "ACTIVE"), eq(events.status, "OPEN")))
+    .where(and(eq(accommodationCategories.status, "ACTIVE"), eq(lodges.status, "ACTIVE"), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN")))
     .groupBy(accommodationCategories.lodgeId)]);
   const priceByLodge = new Map(prices.map((price) => [price.lodgeId, price]));
   return activeLodges.map((lodge) => {
@@ -61,7 +61,7 @@ export async function getLodgeBySlug(slug: string) {
     id: lodges.id, name: lodges.name, slug: lodges.slug, status: lodges.status, description: lodges.description, address: lodges.address,
     imageCount: sql<number>`COALESCE(cardinality(${lodges.images}), 0)::int`,
     imageRefs: sql<string[]>`COALESCE(ARRAY(SELECT CASE WHEN photo.image_value LIKE 'data:image/%' THEN '' ELSE photo.image_value END FROM unnest(${lodges.images}) WITH ORDINALITY AS photo(image_value, image_order) ORDER BY photo.image_order), ARRAY[]::text[])`,
-  }).from(lodges).innerJoin(events, eq(events.id, lodges.eventId)).where(and(eq(lodges.slug, slug), eq(events.status, "OPEN"))).limit(1);
+  }).from(lodges).innerJoin(events, eq(events.id, lodges.eventId)).where(and(eq(lodges.slug, slug), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN"))).limit(1);
   return row && row.status === "ACTIVE" ? row : null;
 }
 
@@ -185,10 +185,10 @@ export async function getCategoryForBooking(categoryId: string) {
   // These reads are independent once we have the category. Run them together
   // so opening a booking page does not wait for a second database round trip.
   const [[lodge], units] = await Promise.all([
-    db.select({ id: lodges.id, name: lodges.name, slug: lodges.slug, status: lodges.status }).from(lodges).where(eq(lodges.id, category.lodgeId)).limit(1),
+    db.select({ id: lodges.id, name: lodges.name, slug: lodges.slug, status: lodges.status, privateBookingOnly: lodges.privateBookingOnly }).from(lodges).where(eq(lodges.id, category.lodgeId)).limit(1),
     db.select({ id: accommodationUnits.id }).from(accommodationUnits).where(and(eq(accommodationUnits.categoryId, categoryId), eq(accommodationUnits.status, "ACTIVE"))),
   ]);
-  if (!lodge || lodge.status !== "ACTIVE") return null;
+  if (!lodge || lodge.status !== "ACTIVE" || lodge.privateBookingOnly) return null;
   const unitIds = units.map((u) => u.id);
   const allRooms = unitIds.length
     ? await db.select().from(rooms).where(and(inArray(rooms.unitId, unitIds), eq(rooms.status, "ACTIVE")))

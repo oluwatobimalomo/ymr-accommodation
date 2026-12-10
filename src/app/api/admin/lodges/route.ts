@@ -15,6 +15,7 @@ export async function POST(request: Request) {
       contactName: String(form.get("contactName") ?? ""),
       contactPhone: String(form.get("contactPhone") ?? ""),
       whatsappGroupUrl: String(form.get("whatsappGroupUrl") ?? ""),
+      privateBookingOnly: form.get("privateBookingOnly") === "on",
       images,
     });
   }, "/admin/lodges");

@@ -34,6 +34,7 @@ export default async function EditLodgePage({ params, searchParams }: {
           <div className="field"><label htmlFor="contactName">Coordinator name</label><input id="contactName" name="contactName" defaultValue={lodge.contactName} autoComplete="name" /></div>
           <div className="field"><label htmlFor="contactPhone">Coordinator phone</label><input id="contactPhone" name="contactPhone" type="tel" defaultValue={lodge.contactPhone} autoComplete="tel" /></div>
           <div className="field lodge-form-wide"><label htmlFor="whatsappGroupUrl">Lodge WhatsApp group invite link <span className="field-optional">Optional</span></label><input id="whatsappGroupUrl" name="whatsappGroupUrl" type="url" inputMode="url" defaultValue={lodge.whatsappGroupUrl ?? ""} placeholder="https://chat.whatsapp.com/…" aria-describedby="whatsapp-group-help" /><small id="whatsapp-group-help" className="field-hint">Guests can request to join after booking. Lodge coordinators approve requests in WhatsApp.</small></div>
+          <label className="checkbox-option lodge-form-wide"><input type="checkbox" name="privateBookingOnly" defaultChecked={lodge.privateBookingOnly}/><span>Private booking only<small>Hide this lodge from public accommodation pages and require an invited email for new bookings.</small></span></label>
           <div className="lodge-form-actions lodge-form-wide"><span>Changes apply to the public lodge listing.</span><button className="btn" type="submit">Save lodge details</button></div>
         </form>
       </section>

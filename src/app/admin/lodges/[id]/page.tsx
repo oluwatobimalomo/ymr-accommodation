@@ -11,6 +11,7 @@ import { getLodgeApartmentOverview, listApartmentsForLodge } from "@/lib/invento
 import { getLodge } from "@/lib/inventory/lodges";
 import { formatNaira } from "@/lib/format-currency";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
+import { PrivateLodgeInvites } from "@/components/PrivateLodgeInvites";
 
 export const dynamic = "force-dynamic";
 
@@ -93,7 +94,7 @@ export default async function LodgeDetailPage({
       <ErrorBanner error={error} />
       <section className="card lodge-overview stack">
         <div className="admin-page-heading">
-          <div className="lodge-overview-copy"><span className="eyebrow">{lodge.status === "ACTIVE" ? "Active property" : "Archived property"}</span><h2>{lodge.name}</h2><p><strong>Address:</strong> {lodge.address || "Not provided"}</p><p><strong>Distance to Old Auditorium:</strong> {lodge.proximityKm ? `${lodge.proximityKm} km` : "Not provided"}</p></div>
+          <div className="lodge-overview-copy"><span className="eyebrow">{lodge.status === "ACTIVE" ? "Active property" : "Archived property"} · {lodge.privateBookingOnly ? "Private booking" : "Public booking"}</span><h2>{lodge.name}</h2><p><strong>Address:</strong> {lodge.address || "Not provided"}</p><p><strong>Distance to Old Auditorium:</strong> {lodge.proximityKm ? `${lodge.proximityKm} km` : "Not provided"}</p></div>
           <div className="lodge-actions">
             {canWrite && <Link className="btn secondary" href={`/admin/lodges/${lodge.id}/edit`}>Edit Lodge Details</Link>}
             {canWrite && <Link className="btn" href={`/admin/lodges/${lodge.id}/apartments/new`}>Add an Apartment</Link>}
@@ -108,6 +109,8 @@ export default async function LodgeDetailPage({
         </div>
         {lodge.images.length > 0 && <div className="lodge-photo-strip">{lodge.images.map((src, i) => <ImageThumb key={i} src={src} alt={`${lodge.name} photo ${i + 1}`} aspect="16/10" />)}</div>}
       </section>
+
+      {canWrite && <PrivateLodgeInvites lodgeId={lodge.id} enabled={lodge.privateBookingOnly && lodge.status === "ACTIVE"} />}
 
       <section className="stack" aria-labelledby="lodge-operations-heading">
         <div className="admin-page-heading"><div><span className="eyebrow">Live lodge snapshot</span><h2 id="lodge-operations-heading">Rooms, availability & payments</h2><p>Availability reflects paid allocations and active checkout holds. Shared apartments show bedspaces; private apartments show bookable units.</p></div></div>

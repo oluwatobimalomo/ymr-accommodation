@@ -53,6 +53,7 @@ export async function POST(request: Request) {
       eq(accommodationCategories.mode, "SHARED"),
       eq(accommodationCategories.customerSelectsBedspace, true),
       eq(lodges.status, "ACTIVE"),
+      eq(lodges.privateBookingOnly, false),
       eq(events.status, "OPEN"),
       ne(bedspaces.status, "RETIRED"),
     ));

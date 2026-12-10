@@ -1,6 +1,6 @@
 import { boolean, char, integer, pgTable, text, timestamp, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { accommodationCategories, accommodationUnits, bedspaces, rooms } from "./inventory";
+import { accommodationCategories, accommodationUnits, bedspaces, lodges, rooms } from "./inventory";
 import { events } from "./events";
 import { bookingOrders } from "./booking-orders";
 import { users } from "./auth";
@@ -21,6 +21,19 @@ export const privateBookingInvites = pgTable("private_booking_invites", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("private_booking_invites_category_created_idx").on(t.categoryId, t.createdAt)]);
+
+/** A reusable lodge-scoped invitation bound to its invited booker's email. */
+export const privateLodgeBookingInvites = pgTable("private_lodge_booking_invites", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  lodgeId: uuid("lodge_id").notNull().references(() => lodges.id, { onDelete: "restrict" }),
+  tokenHash: char("token_hash", { length: 64 }).notNull().unique(),
+  recipientName: text("recipient_name").notNull(),
+  recipientEmail: text("recipient_email").notNull(),
+  status: text("status").notNull().default("ACTIVE"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("private_lodge_booking_invites_lodge_created_idx").on(t.lodgeId, t.createdAt)]);
 
 /**
  * A temporary claim on one piece of inventory while the customer completes

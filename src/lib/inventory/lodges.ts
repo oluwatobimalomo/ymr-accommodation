@@ -14,6 +14,7 @@ export interface CreateLodgeInput {
   contactName?: string;
   contactPhone?: string;
   whatsappGroupUrl?: string | null;
+  privateBookingOnly?: boolean;
   images?: string[];
 }
 
@@ -60,6 +61,7 @@ export async function createLodge(actor: Actor, input: CreateLodgeInput) {
         contactName: input.contactName ?? "",
         contactPhone: input.contactPhone ?? "",
         whatsappGroupUrl: normalizeWhatsappGroupUrl(input.whatsappGroupUrl),
+        privateBookingOnly: input.privateBookingOnly ?? false,
         images: input.images ?? [],
       })
       .returning();
@@ -84,6 +86,7 @@ export interface UpdateLodgeInput {
   contactName?: string;
   contactPhone?: string;
   whatsappGroupUrl?: string | null;
+  privateBookingOnly?: boolean;
   images?: string[];
 }
 

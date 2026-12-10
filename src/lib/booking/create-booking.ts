@@ -11,6 +11,7 @@ import {
   inventoryHolds,
   lodges,
   privateBookingInvites,
+  privateLodgeBookingInvites,
   rooms,
 } from "@/db/schema";
 import { autoHoldBedspaces, autoHoldUnit, holdBedspace, holdEntireRoom, holdUnit, InventoryUnavailableError } from "./holds";
@@ -60,6 +61,9 @@ export interface CreateBookingOrderInput {
   couponCode?: string;
   /** Internal checkout-only token for a recipient-bound invitation. */
   privateInviteToken?: string;
+  /** Lodge-level invitation: recipient email is identity; bookerEmail may differ. */
+  privateLodgeInviteToken?: string;
+  invitedBookerEmail?: string;
 }
 
 export interface CreateBookingOrderResult {
@@ -128,6 +132,8 @@ async function createBookingOrderInternal(
 
   return getDb().transaction(async (tx) => {
     let privateInvite: typeof privateBookingInvites.$inferSelect | undefined;
+    let privateLodgeInvite: typeof privateLodgeBookingInvites.$inferSelect | undefined;
+    if (input.privateInviteToken && input.privateLodgeInviteToken) throw new Error("Use one private booking invitation at a time.");
     if (input.privateInviteToken) {
       [privateInvite] = await tx.select().from(privateBookingInvites)
         .where(eq(privateBookingInvites.tokenHash, hashPrivateBookingToken(input.privateInviteToken))).for("update").limit(1);
@@ -142,12 +148,20 @@ async function createBookingOrderInternal(
         .where(and(eq(inventoryHolds.bookingInviteId, privateInvite.id), isNull(inventoryHolds.bookingId)));
       if (quantity < 1 || quantity > inviteHolds.length || quantity > privateInvite.reservedQuantity - privateInvite.usedQuantity) throw new InventoryUnavailableError("The requested spaces are no longer available on this private link.");
     }
+    if (input.privateLodgeInviteToken) {
+      [privateLodgeInvite] = await tx.select().from(privateLodgeBookingInvites)
+        .where(eq(privateLodgeBookingInvites.tokenHash, hashPrivateBookingToken(input.privateLodgeInviteToken))).for("update").limit(1);
+      if (!privateLodgeInvite || privateLodgeInvite.status !== "ACTIVE" || privateLodgeInvite.expiresAt <= new Date()) throw new InventoryUnavailableError("This private lodge link has expired or is no longer active.");
+      if (!input.invitedBookerEmail || privateLodgeInvite.recipientEmail !== input.invitedBookerEmail.trim().toLowerCase()) throw new Error("Verify with the email address this lodge invitation was sent to.");
+    }
     const details = [] as Array<{ category: typeof accommodationCategories.$inferSelect; lodge: typeof lodges.$inferSelect; event: typeof events.$inferSelect; item: CreateBookingOrderInput["items"][number] }>;
     for (const item of input.items) {
       const [category] = await tx.select().from(accommodationCategories).where(eq(accommodationCategories.id, item.categoryId)).limit(1);
       if (!category || category.status !== "ACTIVE") throw new Error("One of the apartments in your bag is no longer available.");
       const [lodge] = await tx.select().from(lodges).where(eq(lodges.id, category.lodgeId)).limit(1);
       if (!lodge || lodge.status !== "ACTIVE") throw new Error("One of the lodges in your bag is no longer available.");
+      if (privateLodgeInvite && privateLodgeInvite.lodgeId !== lodge.id) throw new Error("This invitation only allows bookings at its lodge.");
+      if (lodge.privateBookingOnly && privateInvite?.categoryId !== category.id && privateLodgeInvite?.lodgeId !== lodge.id) throw new Error("This lodge is available only through its private booking invitation.");
       const [event] = await tx.select().from(events).where(eq(events.id, lodge.eventId)).limit(1);
       if (!event || event.status !== "OPEN") throw new Error("Booking is not currently open for one of the selected lodges.");
       if (category.mode === "PRIVATE") {
@@ -225,7 +239,7 @@ async function createBookingOrderInternal(
         bookerName: input.bookerName,
         bookerPhone: input.bookerPhone,
         bookerEmail: input.bookerEmail,
-      }, order.id, index === 0 ? reference : undefined, { amountMinor: complimentary ? itemSubtotal : itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null, allowZero: Boolean(complimentary), isComplimentary: Boolean(complimentary), bookingInviteId: privateInvite?.id }));
+      }, order.id, index === 0 ? reference : undefined, { amountMinor: complimentary ? itemSubtotal : itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null, allowZero: Boolean(complimentary), isComplimentary: Boolean(complimentary), bookingInviteId: privateInvite?.id, allowPrivateLodge: Boolean(privateLodgeInvite) }));
     }
     if (complimentary) {
       const bookingIds = created.map((booking) => booking.bookingId);
@@ -247,7 +261,7 @@ async function createBookingInTransaction(
   input: CreateBookingInput,
   checkoutOrderId?: string,
   referenceOverride?: string,
-  pricingOverride?: { amountMinor: number; discountMinor: number; couponCode: string | null; allowZero?: boolean; isComplimentary?: boolean; bookingInviteId?: string },
+  pricingOverride?: { amountMinor: number; discountMinor: number; couponCode: string | null; allowZero?: boolean; isComplimentary?: boolean; bookingInviteId?: string; allowPrivateLodge?: boolean },
 ): Promise<CreateBookingResult> {
     assertNonEmptyName(input.bookerName, "Booker name");
     assertNonEmptyName(input.bookerPhone, "Phone number");
@@ -267,6 +281,7 @@ async function createBookingInTransaction(
 
     const [lodge] = await tx.select().from(lodges).where(eq(lodges.id, category.lodgeId)).limit(1);
     if (!lodge || lodge.status !== "ACTIVE") throw new Error("That lodge is not currently available.");
+    if (lodge.privateBookingOnly && !pricingOverride?.allowPrivateLodge && !pricingOverride?.bookingInviteId) throw new Error("This lodge is available only through its private booking invitation.");
 
     const [event] = await tx.select().from(events).where(eq(events.id, lodge.eventId)).limit(1);
     if (!event) throw new Error("That event could not be found.");

@@ -32,6 +32,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       contactName: String(form.get("contactName") ?? ""),
       contactPhone: String(form.get("contactPhone") ?? ""),
       whatsappGroupUrl: String(form.get("whatsappGroupUrl") ?? ""),
+      privateBookingOnly: form.get("privateBookingOnly") === "on",
     });
   });
 }

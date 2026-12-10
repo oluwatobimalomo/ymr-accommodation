@@ -36,7 +36,7 @@ interface Guest { name: string; gender: "" | "MALE" | "FEMALE"; }
 type ApartmentFilter = "ALL" | "PRIVATE" | "SHARED" | "AVAILABLE";
 const BAG_KEY = "ymr-accommodation-bag-v1";
 
-export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartments: ApartmentListing[]; lodgeName: string; lodgeSlug: string }) {
+export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodgeAccess }: { apartments: ApartmentListing[]; lodgeName: string; lodgeSlug: string; privateLodgeAccess?: { token: string; email: string } }) {
   const searchParams = useSearchParams();
   const shouldOpenBag = searchParams.has("openBag");
   const [liveApartments, setLiveApartments] = useState(apartments);
@@ -65,7 +65,9 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bagDrawerRef = useRef<HTMLElement>(null);
+  const bagStorageKey = privateLodgeAccess ? `${BAG_KEY}:private-lodge:${privateLodgeAccess.token}` : BAG_KEY;
   useEffect(() => {
+    if (privateLodgeAccess) return;
     const sharedCategoryIds = apartments
       .filter((apartment) => apartment.mode === "SHARED" && apartment.customerSelectsBedspace)
       .map((apartment) => apartment.id);
@@ -102,7 +104,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
     const onVisibilityChange = () => { if (document.visibilityState === "visible") void refreshAvailability(); };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener("focus", refreshAvailability); document.removeEventListener("visibilitychange", onVisibilityChange); };
-  }, [apartments]);
+  }, [apartments, privateLodgeAccess]);
   const getGuests = (item: CartItem) => guestsByCategory[item.categoryId] ?? Array.from({ length: item.quantity || item.bedspaceIds?.length || 1 }, () => ({ name: bookerName, gender: "" as const }));
   const itemAmount = (item: CartItem) => item.priceMinor * item.quantity;
   const total = useMemo(() => bag.reduce((sum, item) => sum + itemAmount(item), 0), [bag, guestsByCategory]);
@@ -128,7 +130,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
 
   useEffect(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(BAG_KEY) ?? "[]") as Array<Partial<CartItem> & Pick<CartItem, "categoryId" | "name" | "priceMinor" | "pricingModel" | "mode">>;
+      const saved = JSON.parse(localStorage.getItem(bagStorageKey) ?? "[]") as Array<Partial<CartItem> & Pick<CartItem, "categoryId" | "name" | "priceMinor" | "pricingModel" | "mode">>;
       setBag(saved.map((item) => {
         const listing = apartments.find((apartment) => apartment.id === item.categoryId);
         const storedLabels = item.bedspaceLabels ?? item.bedspaceIds?.map((id) => {
@@ -139,8 +141,8 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
       }) as CartItem[]);
     } catch { setBag([]); }
     setBagReady(true);
-  }, []);
-  useEffect(() => { if (bagReady) try { localStorage.setItem(BAG_KEY, JSON.stringify(bag)); window.dispatchEvent(new Event("ymr-bag-updated")); } catch { /* The bag still works for this page view. */ } }, [bag, bagReady]);
+  }, [bagStorageKey]);
+  useEffect(() => { if (bagReady) try { localStorage.setItem(bagStorageKey, JSON.stringify(bag)); if (!privateLodgeAccess) window.dispatchEvent(new Event("ymr-bag-updated")); } catch { /* The bag still works for this page view. */ } }, [bag, bagReady, bagStorageKey, privateLodgeAccess]);
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -238,7 +240,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug }: { apartme
         categoryId: item.categoryId,
         occupants: [{ name: giftBooking ? recipientName : bookerName, phone: giftBooking ? recipientPhone : bookerPhone, email: giftBooking ? recipientEmail : bookerEmail, gender: item.mode === "PRIVATE" ? "UNSPECIFIED" as const : getGuests(item)[index]?.gender as "MALE" | "FEMALE", bedspaceId: item.bedspaceIds?.[index] }],
       })));
-      const response = await fetch("/api/booking/create-cart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookerName, bookerPhone, bookerEmail, couponCode: activeCoupon?.code ?? "", items, ...(giftBooking ? { giftRecipientName: recipientName, giftRecipientPhone: recipientPhone, giftRecipientEmail: recipientEmail } : {}) }) });
+      const response = await fetch("/api/booking/create-cart", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookerName, bookerPhone, bookerEmail, couponCode: activeCoupon?.code ?? "", items, ...(privateLodgeAccess ? { privateLodgeInviteToken: privateLodgeAccess.token, invitedBookerEmail: privateLodgeAccess.email } : {}), ...(giftBooking ? { giftRecipientName: recipientName, giftRecipientPhone: recipientPhone, giftRecipientEmail: recipientEmail } : {}) }) });
       const result = await response.json() as { error?: string; redirectUrl?: string };
       if (!response.ok) throw new Error(result.error ?? "We could not start checkout.");
       window.location.assign(result.redirectUrl!);

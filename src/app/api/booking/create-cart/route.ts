@@ -54,6 +54,8 @@ export async function POST(request: Request) {
       giftRecipient,
       items,
       couponCode: String(body.couponCode ?? "").trim() || undefined,
+      privateLodgeInviteToken: String(body.privateLodgeInviteToken ?? "").trim() || undefined,
+      invitedBookerEmail: String(body.invitedBookerEmail ?? "").trim().toLowerCase() || undefined,
     });
     stage = "initializing Paystack payment";
     const callbackUrl = new URL(`/api/booking/payment-return/${encodeURIComponent(order.reference)}`, request.url).toString();
