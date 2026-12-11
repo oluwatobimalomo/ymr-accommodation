@@ -173,7 +173,7 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
   }));
 }
 
-export async function getCategoryForBooking(categoryId: string) {
+export async function getCategoryForBooking(categoryId: string, options: { includePrivateLodge?: boolean } = {}) {
   const [category] = await getDb()
     .select()
     .from(accommodationCategories)
@@ -188,7 +188,7 @@ export async function getCategoryForBooking(categoryId: string) {
     db.select({ id: lodges.id, name: lodges.name, slug: lodges.slug, status: lodges.status, privateBookingOnly: lodges.privateBookingOnly }).from(lodges).where(eq(lodges.id, category.lodgeId)).limit(1),
     db.select({ id: accommodationUnits.id }).from(accommodationUnits).where(and(eq(accommodationUnits.categoryId, categoryId), eq(accommodationUnits.status, "ACTIVE"))),
   ]);
-  if (!lodge || lodge.status !== "ACTIVE" || lodge.privateBookingOnly) return null;
+  if (!lodge || lodge.status !== "ACTIVE" || (lodge.privateBookingOnly && !options.includePrivateLodge)) return null;
   const unitIds = units.map((u) => u.id);
   const allRooms = unitIds.length
     ? await db.select().from(rooms).where(and(inArray(rooms.unitId, unitIds), eq(rooms.status, "ACTIVE")))

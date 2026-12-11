@@ -162,7 +162,7 @@ async function createBookingOrderInternal(
       const [lodge] = await tx.select().from(lodges).where(eq(lodges.id, category.lodgeId)).limit(1);
       if (!lodge || lodge.status !== "ACTIVE") throw new Error("One of the lodges in your bag is no longer available.");
       if (privateLodgeInvite && (privateLodgeInvite.lodgeId !== lodge.id || privateLodgeInvite.categoryId !== category.id)) throw new Error("This invitation only allows bookings for the apartment named in the invitation.");
-      if (lodge.privateBookingOnly && privateInvite?.categoryId !== category.id && privateLodgeInvite?.lodgeId !== lodge.id) throw new Error("This lodge is available only through its private booking invitation.");
+      if (lodge.privateBookingOnly && !complimentary && privateInvite?.categoryId !== category.id && privateLodgeInvite?.lodgeId !== lodge.id) throw new Error("This lodge is available only through its private booking invitation.");
       const [event] = await tx.select().from(events).where(eq(events.id, lodge.eventId)).limit(1);
       if (!event || event.status !== "OPEN") throw new Error("Booking is not currently open for one of the selected lodges.");
       if (category.mode === "PRIVATE") {
@@ -240,7 +240,7 @@ async function createBookingOrderInternal(
         bookerName: input.bookerName,
         bookerPhone: input.bookerPhone,
         bookerEmail: input.bookerEmail,
-      }, order.id, index === 0 ? reference : undefined, { amountMinor: complimentary ? itemSubtotal : itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null, allowZero: Boolean(complimentary), isComplimentary: Boolean(complimentary), bookingInviteId: privateInvite?.id, allowPrivateLodge: Boolean(privateLodgeInvite) }));
+      }, order.id, index === 0 ? reference : undefined, { amountMinor: complimentary ? itemSubtotal : itemSubtotal - itemDiscount, discountMinor: itemDiscount, couponCode: coupon?.code ?? null, allowZero: Boolean(complimentary), isComplimentary: Boolean(complimentary), bookingInviteId: privateInvite?.id, allowPrivateLodge: Boolean(privateLodgeInvite || complimentary) }));
     }
     if (complimentary) {
       const bookingIds = created.map((booking) => booking.bookingId);

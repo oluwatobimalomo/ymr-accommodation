@@ -11,6 +11,7 @@ export async function listComplimentaryBookingCategories() {
     pricingModel: accommodationCategories.pricingModel,
     lodgeId: lodges.id,
     lodgeName: lodges.name,
+    privateBookingOnly: lodges.privateBookingOnly,
     eventId: events.id,
     eventName: events.name,
   }).from(accommodationCategories)

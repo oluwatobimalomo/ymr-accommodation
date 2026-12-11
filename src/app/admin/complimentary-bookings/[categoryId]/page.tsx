@@ -13,7 +13,7 @@ export default async function ComplimentaryCategoryPage({ params, searchParams }
   const actor = await requireActor();
   if (!actor.roleKeys.includes("super_admin")) notFound();
   const [{ categoryId }, { error }] = await Promise.all([params, searchParams]);
-  const [data, isOpen] = await Promise.all([getCategoryForBooking(categoryId), isComplimentaryCategoryOpen(categoryId)]);
+  const [data, isOpen] = await Promise.all([getCategoryForBooking(categoryId, { includePrivateLodge: true }), isComplimentaryCategoryOpen(categoryId)]);
   if (!data || !isOpen) notFound();
   const { category, lodge, rooms } = data;
   return <div className="admin-page stack">
