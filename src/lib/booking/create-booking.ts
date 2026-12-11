@@ -153,6 +153,7 @@ async function createBookingOrderInternal(
         .where(eq(privateLodgeBookingInvites.tokenHash, hashPrivateBookingToken(input.privateLodgeInviteToken))).for("update").limit(1);
       if (!privateLodgeInvite || privateLodgeInvite.status !== "ACTIVE" || privateLodgeInvite.expiresAt <= new Date()) throw new InventoryUnavailableError("This private lodge link has expired or is no longer active.");
       if (!input.invitedBookerEmail || privateLodgeInvite.recipientEmail !== input.invitedBookerEmail.trim().toLowerCase()) throw new Error("Verify with the email address this lodge invitation was sent to.");
+      if (!privateLodgeInvite.categoryId || input.items.some((item) => item.categoryId !== privateLodgeInvite!.categoryId)) throw new Error("This link only allows bookings for the apartment named in the invitation.");
     }
     const details = [] as Array<{ category: typeof accommodationCategories.$inferSelect; lodge: typeof lodges.$inferSelect; event: typeof events.$inferSelect; item: CreateBookingOrderInput["items"][number] }>;
     for (const item of input.items) {
@@ -160,7 +161,7 @@ async function createBookingOrderInternal(
       if (!category || category.status !== "ACTIVE") throw new Error("One of the apartments in your bag is no longer available.");
       const [lodge] = await tx.select().from(lodges).where(eq(lodges.id, category.lodgeId)).limit(1);
       if (!lodge || lodge.status !== "ACTIVE") throw new Error("One of the lodges in your bag is no longer available.");
-      if (privateLodgeInvite && privateLodgeInvite.lodgeId !== lodge.id) throw new Error("This invitation only allows bookings at its lodge.");
+      if (privateLodgeInvite && (privateLodgeInvite.lodgeId !== lodge.id || privateLodgeInvite.categoryId !== category.id)) throw new Error("This invitation only allows bookings for the apartment named in the invitation.");
       if (lodge.privateBookingOnly && privateInvite?.categoryId !== category.id && privateLodgeInvite?.lodgeId !== lodge.id) throw new Error("This lodge is available only through its private booking invitation.");
       const [event] = await tx.select().from(events).where(eq(events.id, lodge.eventId)).limit(1);
       if (!event || event.status !== "OPEN") throw new Error("Booking is not currently open for one of the selected lodges.");

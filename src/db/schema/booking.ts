@@ -26,6 +26,7 @@ export const privateBookingInvites = pgTable("private_booking_invites", {
 export const privateLodgeBookingInvites = pgTable("private_lodge_booking_invites", {
   id: uuid("id").primaryKey().defaultRandom(),
   lodgeId: uuid("lodge_id").notNull().references(() => lodges.id, { onDelete: "restrict" }),
+  categoryId: uuid("category_id").references(() => accommodationCategories.id, { onDelete: "restrict" }),
   tokenHash: char("token_hash", { length: 64 }).notNull().unique(),
   recipientName: text("recipient_name").notNull(),
   recipientEmail: text("recipient_email").notNull(),
@@ -33,7 +34,7 @@ export const privateLodgeBookingInvites = pgTable("private_lodge_booking_invites
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("private_lodge_booking_invites_lodge_created_idx").on(t.lodgeId, t.createdAt)]);
+}, (t) => [index("private_lodge_booking_invites_lodge_created_idx").on(t.lodgeId, t.createdAt), index("private_lodge_booking_invites_category_idx").on(t.categoryId)]);
 
 /**
  * A temporary claim on one piece of inventory while the customer completes

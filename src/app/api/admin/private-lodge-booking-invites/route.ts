@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     const body = await request.json() as Record<string, unknown>;
     return NextResponse.json(await createPrivateLodgeInvite(actor, {
       lodgeId: String(body.lodgeId ?? ""), recipientName: String(body.recipientName ?? ""),
+      categoryId: String(body.categoryId ?? ""),
       recipientEmail: String(body.recipientEmail ?? ""), expiresInHours: Number(body.expiresInHours),
     }), { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) { return NextResponse.json({ error: safeErrorMessage(error) }, { status: 400 }); }

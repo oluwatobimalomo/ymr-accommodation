@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     const email = String(body.email ?? "").trim().toLowerCase();
     const verified = await verifyPrivateLodgeInvite(token, email);
     if (!verified) return NextResponse.json({ error: "This link is expired, unavailable, or the email does not match the invited booker." }, { status: 403 });
-    const apartments = await listActiveCategoriesForLodge(verified.lodge.id);
+    const apartments = (await listActiveCategoriesForLodge(verified.lodge.id)).filter((apartment) => apartment.id === verified.invite.categoryId);
     return NextResponse.json({
       invitedEmail: verified.invite.recipientEmail,
       lodgeName: verified.lodge.name,

@@ -3850,6 +3850,10 @@ h1, h2, h3 { font-family: var(--font-body); font-weight: 700; }
 .report-bookings-table { table-layout: fixed; }
 .report-bookings-table .table-cell-nowrap, .report-bookings-table .badge { white-space: nowrap; }
 .data-table-card .data-table-wrap { max-height: min(54vh, 600px); overflow: auto; overscroll-behavior: contain; }
+.lodge-overview-inventory-action { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 190px; }
+.lodge-overview-inventory-action input { width: 72px; min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border-subtle); border-radius: 8px; background: #fff; color: var(--color-ink); }
+.lodge-overview-inventory-action .btn { min-height: 38px; padding: 6px 10px; white-space: nowrap; }
+.lodge-overview-inventory-action small { flex-basis: 100%; }
 .legal-page { gap: 16px; }
 .legal-page > .stack:not(.legal-hero) { gap: 10px; }
 .legal-layout { grid-template-columns: 1fr; gap: 12px; }

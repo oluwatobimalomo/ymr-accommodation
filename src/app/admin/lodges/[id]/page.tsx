@@ -12,6 +12,7 @@ import { getLodge } from "@/lib/inventory/lodges";
 import { formatNaira } from "@/lib/format-currency";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
 import { PrivateLodgeInvites } from "@/components/PrivateLodgeInvites";
+import { LodgeOverviewInventoryAdd } from "@/components/LodgeOverviewInventoryAdd";
 
 export const dynamic = "force-dynamic";
 
@@ -110,7 +111,7 @@ export default async function LodgeDetailPage({
         {lodge.images.length > 0 && <div className="lodge-photo-strip">{lodge.images.map((src, i) => <ImageThumb key={i} src={src} alt={`${lodge.name} photo ${i + 1}`} aspect="16/10" />)}</div>}
       </section>
 
-      {canWrite && <PrivateLodgeInvites lodgeId={lodge.id} enabled={lodge.privateBookingOnly && lodge.status === "ACTIVE"} />}
+      {canWrite && <PrivateLodgeInvites lodgeId={lodge.id} enabled={lodge.privateBookingOnly && lodge.status === "ACTIVE"} apartments={apartmentOverview.filter((item) => item.listingStatus === "ACTIVE").map(({ categoryId, name }) => ({ id: categoryId, name }))} />}
 
       <section className="stack" aria-labelledby="lodge-operations-heading">
         <div className="admin-page-heading"><div><span className="eyebrow">Live lodge snapshot</span><h2 id="lodge-operations-heading">Rooms, availability & payments</h2><p>Availability reflects paid allocations and active checkout holds. Shared apartments show bedspaces; private apartments show bookable units.</p></div></div>
@@ -126,7 +127,7 @@ export default async function LodgeDetailPage({
         <section className="card data-table-card" aria-label="Apartment inventory and payment summary">
           <div className="data-table-heading"><div><h3>Apartment summary</h3><span>{apartmentOverview.length} apartments · {canSeeBookings ? `${totalPaidBookings} paid bookings` : "Bookings hidden"}</span></div></div>
           {apartmentOverview.length ? <div className="data-table-wrap"><table className="data-table">
-            <thead><tr><th scope="col">Apartment</th><th scope="col">Mode</th><th scope="col">Rooms / units</th><th scope="col">Rooms with space</th><th scope="col">Spaces available</th><th scope="col">On hold</th><th scope="col">Occupied</th>{canSeeBookings && <th scope="col">Paid bookings</th>}{canSeePayments && <th scope="col">Paid value</th>}</tr></thead>
+            <thead><tr><th scope="col">Apartment</th><th scope="col">Mode</th><th scope="col">Rooms / units</th><th scope="col">Rooms with space</th><th scope="col">Spaces available</th><th scope="col">On hold</th><th scope="col">Occupied</th>{canSeeBookings && <th scope="col">Paid bookings</th>}{canSeePayments && <th scope="col">Paid value</th>}{canWrite && <th scope="col">Quick add</th>}</tr></thead>
             <tbody>{apartmentOverview.map((item) => <tr key={item.categoryId}>
               <td data-label="Apartment">{item.name}<small>{item.listingStatus === "ACTIVE" ? "Listed" : "Hidden from booking"}</small></td>
               <td data-label="Mode">{item.mode === "SHARED" ? "Shared" : "Private"}</td>
@@ -137,6 +138,7 @@ export default async function LodgeDetailPage({
               <td className="table-cell-nowrap" data-label="Occupied">{item.occupied}</td>
               {canSeeBookings && <td className="table-cell-nowrap" data-label="Paid bookings">{item.paidBookings}</td>}
               {canSeePayments && <td className="table-cell-nowrap" data-label="Paid value">{formatNaira(item.receivedMinor)}{item.refundedMinor > 0 && <small>{formatNaira(item.refundedMinor)} refunded</small>}</td>}
+              {canWrite && <td data-label="Quick add">{lodge.status === "ACTIVE" && item.listingStatus === "ACTIVE" ? <LodgeOverviewInventoryAdd categoryId={item.categoryId} mode={item.mode} /> : <span>Restore listing to add inventory</span>}</td>}
             </tr>)}</tbody>
           </table></div> : <div className="empty-state"><h3>No apartments yet</h3><p>Add an apartment to see its inventory and payment summary here.</p></div>}
         </section>

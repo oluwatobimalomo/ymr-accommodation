@@ -751,3 +751,55 @@ export async function addRoomToApartment(actor: Actor, unitId: string, bedspaceC
     });
   });
 }
+
+/** Adds inventory to the category from the lodge summary without editing booking allocations. */
+export async function addInventoryToApartmentCategory(actor: Actor, categoryId: string, count: number) {
+  authorize(actor, "inventory.write");
+  if (!Number.isInteger(count) || count < 1 || count > 50) throw new Error("Add between 1 and 50 rooms or units at a time.");
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [category] = await tx.select().from(accommodationCategories).where(eq(accommodationCategories.id, categoryId)).for("update").limit(1);
+    if (!category || category.status !== "ACTIVE") throw new Error("This apartment is not currently listed.");
+    authorize(actor, "inventory.write", { lodgeId: category.lodgeId });
+    const [lodge] = await tx.select({ status: lodges.status }).from(lodges).where(eq(lodges.id, category.lodgeId)).limit(1);
+    if (!lodge || lodge.status !== "ACTIVE") throw new Error("Restore the lodge before adding inventory.");
+    const [unit] = await tx.select().from(accommodationUnits).where(and(eq(accommodationUnits.categoryId, categoryId), eq(accommodationUnits.status, "ACTIVE"))).orderBy(accommodationUnits.createdAt).for("update").limit(1);
+    if (!unit) throw new Error("No active apartment inventory was found to use as a template.");
+
+    if (category.mode === "SHARED") {
+      const existingRooms = await tx.select().from(rooms).where(eq(rooms.unitId, unit.id));
+      const activeRooms = existingRooms.filter((room) => room.status === "ACTIVE");
+      if (!activeRooms.length) throw new Error("Add bedspaces to an existing room before adding rooms here.");
+      let bedspaceCount: number | undefined;
+      for (const room of activeRooms) {
+        const spaces = await tx.select().from(bedspaces).where(eq(bedspaces.roomId, room.id));
+        const activeCount = spaces.filter((space) => space.status !== "RETIRED").length;
+        if (!activeCount || (bedspaceCount !== undefined && bedspaceCount !== activeCount)) throw new Error("Rooms have different bedspace counts. Make them consistent before adding rooms.");
+        bedspaceCount = activeCount;
+      }
+      const lastIndex = existingRooms.reduce((max, room) => Math.max(max, Number(room.code.match(/(\d+)$/)?.[1] ?? 0)), 0);
+      const created = await tx.insert(rooms).values(Array.from({ length: count }, (_, index) => ({
+        unitId: unit.id, name: `Room ${lastIndex + index + 1}`, code: `R${lastIndex + index + 1}`, capacity: 0,
+        genderRestriction: category.genderRestriction,
+      }))).returning({ id: rooms.id, name: rooms.name });
+      await tx.insert(bedspaces).values(created.flatMap((room) => Array.from({ length: bedspaceCount! }, (_, index) => ({ roomId: room.id, letter: bedspaceLabelForIndex(index) }))));
+      await recordAudit(tx, { actor, action: "inventory.rooms_added_from_lodge_overview", entityType: "accommodation_category", entityId: category.id, after: { roomsAdded: created.length, bedspacesPerRoom: bedspaceCount } });
+      return { added: created.length, label: "rooms" };
+    }
+
+    const [template] = await tx.select().from(accommodationUnits).where(eq(accommodationUnits.id, unit.id)).limit(1);
+    if (!template) throw new Error("Could not load an apartment unit to copy.");
+    const created = await tx.insert(accommodationUnits).values(Array.from({ length: count }, () => ({
+      categoryId: category.id, name: template.name,
+      code: `${template.code.slice(0, 36)}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+      description: template.description, capacity: template.capacity, images: template.images,
+      bedSpecifications: template.bedSpecifications, bedTypes: template.bedTypes, bedSizes: template.bedSizes, status: "ACTIVE" as const,
+    }))).returning({ id: accommodationUnits.id });
+    const facilityRows = await tx.select({ facilityId: unitFacilities.facilityId }).from(unitFacilities).where(eq(unitFacilities.unitId, template.id));
+    const overviewRows = await tx.select({ facilityId: unitOverviewFacilities.facilityId }).from(unitOverviewFacilities).where(eq(unitOverviewFacilities.unitId, template.id));
+    if (facilityRows.length) await tx.insert(unitFacilities).values(created.flatMap((newUnit) => facilityRows.map((row) => ({ unitId: newUnit.id, facilityId: row.facilityId }))));
+    if (overviewRows.length) await tx.insert(unitOverviewFacilities).values(created.flatMap((newUnit) => overviewRows.map((row) => ({ unitId: newUnit.id, facilityId: row.facilityId }))));
+    await recordAudit(tx, { actor, action: "inventory.units_added_from_lodge_overview", entityType: "accommodation_category", entityId: category.id, after: { unitsAdded: created.length } });
+    return { added: created.length, label: "units" };
+  });
+}
