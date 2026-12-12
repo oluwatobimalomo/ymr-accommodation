@@ -20,6 +20,7 @@ export default function TermsPage() {
           <a href="#guest-details">Guest details</a>
           <a href="#retreat-registration">Retreat registration</a>
           <a href="#changes-support">Changes and support</a>
+          <a href="#refund-policy">Refund policy</a>
         </nav>
         <div className="legal-sections">
           <section id="reservations" className="legal-section card">
@@ -39,6 +40,11 @@ export default function TermsPage() {
             <span className="legal-number">04</span><div><h2>Changes, cancellations, and support</h2>
             <p>For help with a reservation or a change, contact the accommodation team and include your booking reference. Cancellation and refund requests are reviewed by the accommodation team based on the details of the booking.</p>
             <Link className="legal-action" href="/support">Contact Support <span aria-hidden="true">→</span></Link></div>
+          </section>
+          <section id="refund-policy" className="legal-section card">
+            <span className="legal-number">05</span><div><h2>Accommodation refunds</h2>
+            <p>Refund eligibility depends on when the request is made. Requests made on or before 25 December 2026 are eligible for a full refund; requests from 26–30 December receive 50% of the accommodation amount paid; requests from 31 December onward are not refundable under the YMR 2026 refund schedule.</p>
+            <Link className="legal-action" href="/refund-policy">Read the full refund policy <span aria-hidden="true">→</span></Link></div>
           </section>
         </div>
       </div>

@@ -130,6 +130,7 @@ export function SiteFooter() {
             <strong>Information</strong>
             <Link href="/faq">FAQ</Link>
             <Link href="/terms">Terms</Link>
+            <Link href="/refund-policy">Refund Policy</Link>
             <Link href="/privacy">Privacy</Link>
           </nav>
         </div>

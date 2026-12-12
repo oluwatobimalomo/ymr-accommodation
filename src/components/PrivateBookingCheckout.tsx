@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 
 export function PrivateBookingCheckout(props: {
   token: string; categoryId: string; email: string; recipientName: string; mode: "PRIVATE" | "SHARED"; recipientGender?: string | null; pricePerOccupant: boolean; maxQuantity: number; unitPriceMinor: number; currency: string;
@@ -49,6 +50,7 @@ export function PrivateBookingCheckout(props: {
     </div>)}</div>
     <p className="listing-meta">{amount} per {props.pricePerOccupant ? "occupant" : "apartment"} for the stay</p>
     {error && <p className="form-error" role="alert">{error}</p>}
+    <p className="checkout-assurance">Please review the <Link href="/terms" target="_blank" rel="noopener noreferrer">booking terms</Link> and <Link href="/refund-policy" target="_blank" rel="noopener noreferrer">refund policy</Link> before paying.</p>
     <button className="btn" type="submit" disabled={busy}>{busy ? "Starting secure checkout…" : "Continue to payment"}</button>
   </form>;
 }
