@@ -36,7 +36,7 @@ export default async function AdminTicketPage({ params, searchParams }: { params
       </section>
       {canManage && <aside className="support-detail-tools">
         <form method="post" action={`/api/admin/support/${ticket.id}`} className="card support-detail-note">
-          <h2>Contact note</h2><label htmlFor="body">Call or WhatsApp summary</label><textarea id="body" name="body" required rows={4} />
+          <h2>Contact note <span className="listing-meta">(optional)</span></h2><label htmlFor="body">Call or WhatsApp summary</label><textarea id="body" name="body" rows={4} />
           <button className="btn" type="submit" name="intent" value="reply">Save contact note</button>
         </form>
         <form method="post" action={`/api/admin/support/${ticket.id}`} className="card support-detail-status">

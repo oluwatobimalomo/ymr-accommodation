@@ -5,6 +5,7 @@ import { accommodationCategories, bookingOccupants, bookingOrders, bookings } fr
 import { isSameOrigin } from "@/lib/auth/origin";
 import { safeErrorMessage } from "@/lib/safe-error";
 import { createTicket } from "@/lib/support/tickets";
+import { getSupportAutoReplyTopic } from "@/lib/support/auto-reply";
 import { enforcePublicRateLimits, normalizeRateLimitPhone } from "@/lib/auth/public-rate-limit";
 
 const bookingVerificationError = "We couldn’t verify those booking details. Check the reference and contact information, or leave the reference blank for general support.";
@@ -94,7 +95,10 @@ export async function POST(request: Request) {
       subject: String(form.get("subject") ?? ""),
       description: String(form.get("description") ?? ""),
     });
-    return NextResponse.redirect(new URL(`/support?reference=${ticket.reference}`, request.url), 303);
+    const autoReply = getSupportAutoReplyTopic(
+      `${String(form.get("subject") ?? "")}\n${String(form.get("description") ?? "")}`,
+    );
+    return NextResponse.redirect(new URL(`/support?reference=${ticket.reference}&answer=${autoReply}`, request.url), 303);
   } catch (e) {
     // Invalid and mismatched references intentionally share one result.
     if (String(form.get("bookingReference") ?? "").trim()) {

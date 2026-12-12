@@ -2846,6 +2846,10 @@ body:has(.admin-login-shell) main > .wrap {
 .support-assurance span { color: #d0ddd9; font-size: .83rem; line-height: 1.55; }
 .support-aside-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #ffc36a; font-size: .87rem; font-weight: 700; text-decoration: none; }
 .support-success { width: min(100%, 720px); padding: clamp(22px, 4vw, 40px); }
+.support-auto-reply { display: grid; gap: 8px; padding: 18px; border: 1px solid #dce9df; border-radius: 14px; background: #f3f8f4; }
+.support-auto-reply p { margin: 0; line-height: 1.6; }
+.support-auto-reply > div { display: flex; flex-wrap: wrap; gap: 16px; }
+.support-auto-reply a { color: #9a4c0b; font-weight: 700; }
 
 /* Compact footer: one tidy row on desktop and a short stack on phones. */
 .site-footer { padding: 10px 0; }

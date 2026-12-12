@@ -38,7 +38,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   return handleAdminAction(request, `/admin/support/${id}`, async (form, actor) => {
     const intent = String(form.get("intent") ?? "");
     if (intent === "reply") {
-      await replyToTicket(actor, id, String(form.get("body") ?? ""));
+      const body = String(form.get("body") ?? "").trim();
+      if (body) await replyToTicket(actor, id, body);
       return;
     }
     if (intent === "status") {

@@ -143,11 +143,6 @@ export async function setTicketStatus(
   if (!["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "ESCALATED", "RESOLVED", "CLOSED"].includes(status)) throw new Error("Choose a valid support status.");
   const db = getDb();
   await db.transaction(async (tx) => {
-    if (["RESOLVED", "CLOSED"].includes(status) && !contactSummary.trim()) {
-      const [existingContactNote] = await tx.select({ id: supportTicketMessages.id }).from(supportTicketMessages)
-        .where(and(eq(supportTicketMessages.ticketId, ticketId), eq(supportTicketMessages.isStaff, true))).limit(1);
-      if (!existingContactNote) throw new Error("Add a summary of your call or WhatsApp exchange before resolving or closing this ticket.");
-    }
     await tx.update(supportTickets).set({ status, updatedAt: new Date() }).where(eq(supportTickets.id, ticketId));
     if (contactSummary.trim()) {
       await tx.insert(supportTicketMessages).values({
