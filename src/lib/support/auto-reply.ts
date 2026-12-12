@@ -1,7 +1,8 @@
-export type SupportAutoReplyTopic = "availability" | "price" | "shared" | "complimentary" | "payment" | "general";
+export type SupportAutoReplyTopic = "refund" | "availability" | "price" | "shared" | "complimentary" | "payment" | "general";
 
 export function getSupportAutoReplyTopic(message: string): SupportAutoReplyTopic {
   const text = message.toLowerCase();
+  if (/\b(refund|refunded|refunds|money back|cancel(?:lation|led|ing)?)\b/.test(text)) return "refund";
   if (/\b(general accommodation|free accommodation|free accomodation|free)\b/.test(text)) return "complimentary";
   if (/\b(complimentary|without payment|no payment|pay nothing)\b/.test(text)) return "complimentary";
   if (/\b(shared|share (a )?(room|space|bed)|roommate|bedspace)\b/.test(text)) return "shared";
@@ -13,6 +14,8 @@ export function getSupportAutoReplyTopic(message: string): SupportAutoReplyTopic
 
 export function getSupportAutoReply(topic: string | undefined) {
   switch (topic) {
+    case "refund":
+      return "Please review our refund policy for information about eligibility, deadlines, and refund amounts.";
     case "availability":
       return "You can see current accommodation listings and availability on the Accommodation page. Availability can change as bookings are completed, so please check the listing again if a space is currently unavailable. This request is still with our team if you need help finding an option.";
     case "price":

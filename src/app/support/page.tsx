@@ -22,7 +22,7 @@ export default async function SupportPage({
             <strong style={{ fontSize: "1.4rem" }}>{reference}</strong>
           </p>
           <p style={{ margin: 0 }}>Your request has been sent to the accommodation team. A coordinator will contact you using your selected phone or WhatsApp preference. Keep this reference for your records.</p>
-          <div className="support-auto-reply"><strong>Quick answer</strong><p>{getSupportAutoReply(answer)}</p><div><a href="/accommodation">Browse accommodation</a><a href="/faq">Read FAQs</a></div></div>
+          <div className="support-auto-reply"><strong>Quick answer</strong><p>{getSupportAutoReply(answer)}</p><div>{answer === "refund" ? <a href="/refund-policy">Read the refund policy</a> : <><a href="/accommodation">Browse accommodation</a><a href="/faq">Read FAQs</a></>}</div></div>
         </div>
       </div>
     );

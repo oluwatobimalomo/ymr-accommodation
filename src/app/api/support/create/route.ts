@@ -96,7 +96,7 @@ export async function POST(request: Request) {
       description: String(form.get("description") ?? ""),
     });
     const autoReply = getSupportAutoReplyTopic(
-      `${String(form.get("subject") ?? "")}\n${String(form.get("description") ?? "")}`,
+      `${String(form.get("category") ?? "")}\n${String(form.get("subject") ?? "")}\n${String(form.get("description") ?? "")}`,
     );
     return NextResponse.redirect(new URL(`/support?reference=${ticket.reference}&answer=${autoReply}`, request.url), 303);
   } catch (e) {
