@@ -60,6 +60,8 @@ export interface CreateApartmentInput {
    * ones - all 190 rooms share one category, one price, one listing.
    */
   roomCount?: number;
+  /** Number of independently bookable PRIVATE rooms/units. Defaults to one. */
+  unitCount?: number;
 }
 
 function validateStayDates(checkInDate?: string, checkOutDate?: string, required = true) {
@@ -98,9 +100,13 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
   authorize(actor, "inventory.write");
   if (!input.name.trim()) throw new Error("Apartment name is required.");
   if (!Number.isFinite(input.priceNaira) || input.priceNaira <= 0) throw new Error("Please enter a valid price.");
-  const roomCount = input.roomCount ?? (input.mode === "SHARED" ? 1 : 0);
+  const roomCount = input.mode === "SHARED" ? input.roomCount ?? 1 : 0;
+  const unitCount = input.mode === "PRIVATE" ? input.unitCount ?? 1 : 1;
   if (!Number.isInteger(roomCount) || roomCount < (input.mode === "SHARED" ? 1 : 0) || roomCount > 200) {
-    throw new Error("Enter a valid number of rooms from 1 to 200 for shared apartments, or 0 to 200 for private apartments.");
+    throw new Error("Enter a valid number of rooms from 1 to 200 for shared apartments.");
+  }
+  if (!Number.isInteger(unitCount) || unitCount < 1 || unitCount > 200) {
+    throw new Error("Enter a valid number of bookable rooms from 1 to 200 for private apartments.");
   }
   validateStayDates(input.checkInDate, input.checkOutDate, false);
 
@@ -128,19 +134,20 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
       .returning();
     if (!category) throw new Error("Could not create the apartment.");
 
-    const [unit] = await tx
+    const units = await tx
       .insert(accommodationUnits)
-      .values({
+      .values(Array.from({ length: input.mode === "PRIVATE" ? unitCount : 1 }, (_, index) => ({
         categoryId: category.id,
         name: input.name,
-        code: slugCode(input.name),
+        code: `${slugCode(input.name)}-${index + 1}`,
         description: input.description ?? "",
         images: input.images ?? [],
         bedSpecifications: [...new Set(input.bedSpecifications ?? [])],
         bedTypes: [...new Set(input.bedTypes ?? [])],
         bedSizes: [...new Set(input.bedSizes ?? [])],
-      })
+      })))
       .returning();
+    const unit = units[0];
     if (!unit) throw new Error("Could not create the apartment.");
 
     await tx.insert(facilities).values({ name: "Bed", sortOrder: 0 }).onConflictDoNothing({ target: facilities.name });
@@ -151,11 +158,11 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
       .limit(1);
     const facilityIds = [...new Set([...(input.facilityIds ?? []), ...(bedFacility ? [bedFacility.id] : [])])];
     if (facilityIds.length) {
-      await tx.insert(unitFacilities).values(facilityIds.map((facilityId) => ({ unitId: unit.id, facilityId })));
+      await tx.insert(unitFacilities).values(units.flatMap((createdUnit) => facilityIds.map((facilityId) => ({ unitId: createdUnit.id, facilityId }))));
     }
     const overviewIds = [...new Set((input.overviewFacilityIds ?? []).filter((id) => facilityIds.includes(id)))];
     if (overviewIds.length) {
-      await tx.insert(unitOverviewFacilities).values(overviewIds.map((facilityId) => ({ unitId: unit.id, facilityId })));
+      await tx.insert(unitOverviewFacilities).values(units.flatMap((createdUnit) => overviewIds.map((facilityId) => ({ unitId: createdUnit.id, facilityId }))));
     }
 
     if (input.mode === "SHARED") {
@@ -180,19 +187,6 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
         }));
         await tx.insert(bedspaces).values(values);
       }
-    } else if (roomCount > 0) {
-      for (let r = 0; r < roomCount; r++) {
-        const [room] = await tx
-          .insert(rooms)
-          .values({
-            unitId: unit.id,
-            name: roomCount > 1 ? `Room ${r + 1}` : input.name,
-            code: `R${r + 1}`,
-            capacity: 0,
-          })
-          .returning();
-        if (!room) throw new Error("Could not create the apartment.");
-      }
     }
 
     await recordAudit(tx, {
@@ -200,7 +194,7 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
       action: "inventory.apartment_created",
       entityType: "accommodation_unit",
       entityId: unit.id,
-      after: { categoryId: category.id, name: input.name, mode: input.mode, roomCount },
+      after: { categoryId: category.id, name: input.name, mode: input.mode, roomCount, unitCount: input.mode === "PRIVATE" ? unitCount : undefined },
     });
 
     return { categoryId: category.id, unitId: unit.id };

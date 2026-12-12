@@ -49,10 +49,10 @@ export function ApartmentForm({ lodgeId, facilities, action, defaultCheckInDate,
       {mode === "PRIVATE" ? (
         <>
           <div className="field">
-            <label htmlFor="privateRoomCount">Number of rooms in this apartment (optional)</label>
-            <input id="privateRoomCount" name="roomCount" type="number" min="0" max="200" defaultValue={0} />
+            <label htmlFor="privateUnitCount">Number of bookable rooms (optional)</label>
+            <input id="privateUnitCount" name="unitCount" type="number" min="1" max="200" defaultValue={1} />
             <p className="listing-meta" style={{ margin: 0 }}>
-              Enter the number of rooms inside this apartment. Leave at 0 if you do not need a room breakdown.
+              Each room will be listed as a separate bookable unit. Leave at 1 for a single apartment.
             </p>
           </div>
           <div className="field">
