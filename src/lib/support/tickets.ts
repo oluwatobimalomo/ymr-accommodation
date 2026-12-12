@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { accommodationCategories, bookings, lodges, supportTicketMessages, supportTickets } from "@/db/schema";
 import { authorize, authorizeAnyAssignedLodge, type Actor } from "@/lib/authz/authorize";
@@ -70,17 +70,17 @@ export interface TicketFilters {
   lodgeId?: string;
   from?: string;
   to?: string;
+  page?: number;
 }
 
-export async function listTickets(actor: Actor, filters: TicketFilters = {}) {
+function buildTicketWhere(actor: Actor, filters: TicketFilters = {}) {
   authorizeAnyAssignedLodge(actor, "support.read");
-  const db = getDb();
   const where = [];
   const globalAccess = actor.globalPermissions.has("support.read");
   const assignedLodges = [...actor.lodgeIds];
   if (!globalAccess) {
-    if (!assignedLodges.length || (filters.lodgeId && !assignedLodges.includes(filters.lodgeId))) return [];
-    where.push(inArray(sql<string>`coalesce(${supportTickets.lodgeId}, ${accommodationCategories.lodgeId})`, assignedLodges));
+    if (!assignedLodges.length || (filters.lodgeId && !assignedLodges.includes(filters.lodgeId))) where.push(sql`false`);
+    else where.push(inArray(sql<string>`coalesce(${supportTickets.lodgeId}, ${accommodationCategories.lodgeId})`, assignedLodges));
   }
   if (["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "ESCALATED", "RESOLVED", "CLOSED"].includes(filters.status ?? "")) where.push(eq(supportTickets.status, filters.status as never));
   if (["PAYMENT", "BOOKING", "ACCOMMODATION", "ALLOCATION", "CHECK_IN", "KEY", "REFUND", "GENERAL"].includes(filters.category ?? "")) where.push(eq(supportTickets.category, filters.category as never));
@@ -88,6 +88,35 @@ export async function listTickets(actor: Actor, filters: TicketFilters = {}) {
   if (filters.from && !Number.isNaN(Date.parse(filters.from))) where.push(gte(supportTickets.createdAt, new Date(`${filters.from}T00:00:00`)));
   if (filters.to && !Number.isNaN(Date.parse(filters.to))) where.push(lte(supportTickets.createdAt, new Date(`${filters.to}T23:59:59.999`)));
   if (filters.lodgeId && globalAccess) where.push(eq(lodges.id, filters.lodgeId));
+  return where;
+}
+
+export async function countTickets(actor: Actor, filters: TicketFilters = {}) {
+  const where = buildTicketWhere(actor, filters);
+  const rows = await getDb()
+    .select({ status: supportTickets.status, total: count() })
+    .from(supportTickets)
+    .leftJoin(bookings, eq(bookings.id, supportTickets.bookingId))
+    .leftJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))
+    .leftJoin(lodges, eq(lodges.id, sql`coalesce(${supportTickets.lodgeId}, ${accommodationCategories.lodgeId})`))
+    .where(where.length ? and(...where) : undefined)
+    .groupBy(supportTickets.status);
+  const result = { total: 0, needsAttention: 0, escalated: 0, closed: 0 };
+  for (const row of rows) {
+    const total = Number(row.total);
+    result.total += total;
+    if (!["RESOLVED", "CLOSED"].includes(row.status)) result.needsAttention += total;
+    if (row.status === "ESCALATED") result.escalated += total;
+    if (row.status === "CLOSED") result.closed += total;
+  }
+  return result;
+}
+
+export async function listTickets(actor: Actor, filters: TicketFilters = {}) {
+  const where = buildTicketWhere(actor, filters);
+  const db = getDb();
+  const page = Math.max(1, Math.floor(filters.page ?? 1));
+  const pageSize = 50;
   return db
     .select({
       ...getTableColumns(supportTickets),
@@ -102,7 +131,8 @@ export async function listTickets(actor: Actor, filters: TicketFilters = {}) {
     .leftJoin(lodges, eq(lodges.id, sql`coalesce(${supportTickets.lodgeId}, ${accommodationCategories.lodgeId})`))
     .where(where.length ? and(...where) : undefined)
     .orderBy(desc(supportTickets.createdAt))
-    .limit(100);
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
 }
 
 export async function getTicket(actor: Actor, ticketId: string) {

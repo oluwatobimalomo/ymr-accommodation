@@ -1,7 +1,7 @@
 import { ErrorBanner } from "@/components/AdminChrome";
 import { requireActor } from "@/lib/auth/require";
 import { listLodges } from "@/lib/inventory/lodges";
-import { listTickets } from "@/lib/support/tickets";
+import { countTickets, listTickets } from "@/lib/support/tickets";
 import { AutoSubmitDate, AutoSubmitSelect } from "@/components/AutoSubmitSelect";
 import { SupportTicketInbox } from "@/components/SupportTicketInbox";
 
@@ -27,20 +27,30 @@ function SupportMetricIcon({ kind }: { kind: "inbox" | "attention" | "priority" 
 export default async function AdminSupportPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireActor();
   const params = await searchParams;
-  const [tickets, lodges] = await Promise.all([listTickets(actor, params), listLodges(actor)]);
-  const openCount = tickets.filter((t) => !["RESOLVED", "CLOSED"].includes(t.status)).length;
-  const escalatedCount = tickets.filter((t) => t.status === "ESCALATED").length;
-  const closedCount = tickets.filter((t) => t.status === "CLOSED").length;
+  const filters = { ...params, page: undefined };
+  const [counts, lodges] = await Promise.all([countTickets(actor, filters), listLodges(actor)]);
+  const pageSize = 50;
+  const pageCount = Math.max(1, Math.ceil(counts.total / pageSize));
+  const page = Math.min(pageCount, Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1));
+  const tickets = await listTickets(actor, { ...filters, page });
+  const pageHref = (targetPage: number) => {
+    const query = new URLSearchParams();
+    for (const key of ["status", "category", "preference", "lodgeId", "from", "to"]) {
+      if (params[key]) query.set(key, params[key]!);
+    }
+    query.set("page", String(targetPage));
+    return `/admin/support?${query.toString()}`;
+  };
 
   return (
     <div className="stack support-inbox-page">
       <div className="admin-page-heading"><div><span className="eyebrow">Guest care</span><h1>Support inbox</h1><p>Track requests, coordinate follow-up, and record resolutions.</p></div></div>
       <ErrorBanner error={params.error} />
       <section className="metric-grid support-metrics" aria-label="Support ticket metrics">
-        <article className="metric-card"><span className="support-metric-icon"><SupportMetricIcon kind="inbox"/>Matching tickets</span><strong>{tickets.length}</strong></article>
-        <article className="metric-card"><span className="support-metric-icon"><SupportMetricIcon kind="attention"/>Needs attention</span><strong>{openCount}</strong></article>
-        <article className="metric-card"><span className="support-metric-icon"><SupportMetricIcon kind="priority"/>Escalated</span><strong>{escalatedCount}</strong></article>
-        <article className="metric-card"><span className="support-metric-icon"><SupportMetricIcon kind="closed"/>Closed</span><strong>{closedCount}</strong></article>
+        <article className="metric-card"><span className="support-metric-icon"><SupportMetricIcon kind="inbox"/>Matching tickets</span><strong>{counts.total}</strong></article>
+        <article className="metric-card"><span className="support-metric-icon"><SupportMetricIcon kind="attention"/>Needs attention</span><strong>{counts.needsAttention}</strong></article>
+        <article className="metric-card"><span className="support-metric-icon"><SupportMetricIcon kind="priority"/>Escalated</span><strong>{counts.escalated}</strong></article>
+        <article className="metric-card"><span className="support-metric-icon"><SupportMetricIcon kind="closed"/>Closed</span><strong>{counts.closed}</strong></article>
       </section>
       <form method="get" className="directory-tools support-filters" aria-label="Filter support tickets">
         <div className="admin-filter-heading"><div><span className="eyebrow">Stay on top of requests</span><strong>Inbox filters</strong></div><span>Results update when a filter changes</span></div>
@@ -51,7 +61,10 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
         <label className="support-date-filter"><span>From</span><AutoSubmitDate name="from" defaultValue={params.from} /></label>
         <label className="support-date-filter"><span>To</span><AutoSubmitDate name="to" defaultValue={params.to} /></label>
       </form>
-      {tickets.length === 0 ? <div className="empty-state card"><h2>No matching support requests</h2><p>Adjust the filters or check back when guests submit a request.</p></div> : <SupportTicketInbox tickets={tickets.map((ticket) => ({ ...ticket, createdAt: ticket.createdAt.toISOString() }))} />}
+      {tickets.length === 0 ? <div className="empty-state card"><h2>No matching support requests</h2><p>Adjust the filters or check back when guests submit a request.</p></div> : <>
+        <SupportTicketInbox tickets={tickets.map((ticket) => ({ ...ticket, createdAt: ticket.createdAt.toISOString() }))} />
+        <nav className="support-ticket-pagination" aria-label="Support ticket pages"><span>Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, counts.total)} of {counts.total} tickets</span><div><a className={`btn secondary${page <= 1 ? " is-disabled" : ""}`} aria-disabled={page <= 1} href={pageHref(Math.max(1, page - 1))}>Previous</a><strong>Page {page} of {pageCount}</strong><a className={`btn secondary${page >= pageCount ? " is-disabled" : ""}`} aria-disabled={page >= pageCount} href={pageHref(Math.min(pageCount, page + 1))}>Next</a></div></nav>
+      </>}
     </div>
   );
 }

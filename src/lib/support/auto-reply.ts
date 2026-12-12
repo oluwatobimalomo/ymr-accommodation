@@ -2,7 +2,8 @@ export type SupportAutoReplyTopic = "availability" | "price" | "shared" | "compl
 
 export function getSupportAutoReplyTopic(message: string): SupportAutoReplyTopic {
   const text = message.toLowerCase();
-  if (/\b(free|complimentary|without payment|no payment|pay nothing)\b/.test(text)) return "complimentary";
+  if (/\b(general accommodation|free accommodation|free accomodation|free)\b/.test(text)) return "complimentary";
+  if (/\b(complimentary|without payment|no payment|pay nothing)\b/.test(text)) return "complimentary";
   if (/\b(shared|share (a )?(room|space|bed)|roommate|bedspace)\b/.test(text)) return "shared";
   if (/\b(cheaper|cheap|lower price|lower cost|price|pricing|cost|afford)\b/.test(text)) return "price";
   if (/\b(payment|pay|checkout|transaction)\b/.test(text)) return "payment";
@@ -19,7 +20,7 @@ export function getSupportAutoReply(topic: string | undefined) {
     case "shared":
       return "For a shared apartment, choose an available bedspace on its listing. Each guest needs an available space, and availability can change while booking. Our team will follow up if you need help with a shared booking.";
     case "complimentary":
-      return "Complimentary accommodation is limited and must be approved by the YMR team. A public booking requires payment; please don’t submit a paid booking if you are asking for complimentary accommodation. We’ll review your request and follow up.";
+      return "For information about Free Accommodation, please contact: Matthew on +2347046030991 (WhatsApp only).";
     case "payment":
       return "To make a booking, choose an available accommodation, add it to your bag, and continue to the secure checkout. If you were charged but did not receive confirmation, please don’t pay again; our team will review your request and follow up.";
     default:

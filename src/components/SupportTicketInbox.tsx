@@ -121,7 +121,7 @@ export function SupportTicketInbox({ tickets }: { tickets: TicketSummary[] }) {
           {detail.canManage && <footer className="support-dialog-actions">
             <form onSubmit={(event) => { event.preventDefault(); void submit("reply"); }} className="support-dialog-note">
               <label htmlFor="support-note">Contact note</label>
-              <textarea id="support-note" value={note} onChange={(event) => setNote(event.target.value)} required rows={3} />
+              <textarea id="support-note" value={note} onChange={(event) => setNote(event.target.value)} rows={3} />
               <button className="btn" disabled={saving || !note.trim()} type="submit">Save contact note</button>
             </form>
             <form onSubmit={(event) => { event.preventDefault(); void submit("status"); }} className="support-dialog-status">
