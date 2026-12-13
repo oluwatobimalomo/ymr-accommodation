@@ -39,7 +39,7 @@ async function getGuestOperationTimestamps(bookingIds: string[]) {
 
 export async function listActiveLodges() {
   const db = getDb();
-  const [activeLodges, prices] = await Promise.all([db.select({
+  const [activeLodges, prices, shuttleRows] = await Promise.all([db.select({
     id: lodges.id, name: lodges.name, slug: lodges.slug, description: lodges.description, address: lodges.address, proximityKm: lodges.proximityKm,
     imageRefs: sql<string[]>`COALESCE(ARRAY(SELECT CASE WHEN photo.image_value LIKE 'data:image/%' THEN '' ELSE photo.image_value END FROM unnest(${lodges.images}) WITH ORDINALITY AS photo(image_value, image_order) ORDER BY photo.image_order), ARRAY[]::text[])`,
   }).from(lodges).innerJoin(events, eq(events.id, lodges.eventId)).where(and(eq(lodges.status, "ACTIVE"), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN"))).orderBy(lodges.name), db
@@ -48,11 +48,25 @@ export async function listActiveLodges() {
     .innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId))
     .innerJoin(events, eq(events.id, lodges.eventId))
     .where(and(eq(accommodationCategories.status, "ACTIVE"), eq(lodges.status, "ACTIVE"), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN")))
-    .groupBy(accommodationCategories.lodgeId)]);
+    .groupBy(accommodationCategories.lodgeId),
+    db.select({ lodgeId: accommodationCategories.lodgeId, apartmentName: accommodationCategories.name })
+      .from(accommodationCategories)
+      .innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId))
+      .innerJoin(events, eq(events.id, lodges.eventId))
+      .innerJoin(accommodationUnits, eq(accommodationUnits.categoryId, accommodationCategories.id))
+      .innerJoin(unitFacilities, eq(unitFacilities.unitId, accommodationUnits.id))
+      .innerJoin(facilities, eq(facilities.id, unitFacilities.facilityId))
+      .where(and(eq(accommodationCategories.status, "ACTIVE"), eq(accommodationUnits.status, "ACTIVE"), eq(lodges.status, "ACTIVE"), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN"), sql`lower(${facilities.name}) = 'free shuttle to old auditorium'`))]);
   const priceByLodge = new Map(prices.map((price) => [price.lodgeId, price]));
+  const shuttleApartmentsByLodge = new Map<string, string[]>();
+  for (const row of shuttleRows) {
+    const apartments = shuttleApartmentsByLodge.get(row.lodgeId) ?? [];
+    if (!apartments.includes(row.apartmentName)) apartments.push(row.apartmentName);
+    shuttleApartmentsByLodge.set(row.lodgeId, apartments);
+  }
   return activeLodges.map((lodge) => {
     const price = priceByLodge.get(lodge.id);
-    return { ...lodge, minimumPriceMinor: price?.minimumPriceMinor ?? null, apartmentTypes: price?.apartmentTypes ?? 0, privateTypes: price?.privateTypes ?? 0, sharedTypes: price?.sharedTypes ?? 0, minimumPricingModel: price?.minimumPricingModel ?? null };
+    return { ...lodge, minimumPriceMinor: price?.minimumPriceMinor ?? null, apartmentTypes: price?.apartmentTypes ?? 0, privateTypes: price?.privateTypes ?? 0, sharedTypes: price?.sharedTypes ?? 0, minimumPricingModel: price?.minimumPricingModel ?? null, shuttleApartments: shuttleApartmentsByLodge.get(lodge.id) ?? [] };
   });
 }
 

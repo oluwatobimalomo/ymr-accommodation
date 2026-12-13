@@ -61,6 +61,7 @@ export default async function AccommodationPage({ searchParams }: { searchParams
                   {lodge.privateTypes > 0 && lodge.sharedTypes === 0 && <span>Private Apartments Only</span>}
                   {lodge.sharedTypes > 0 && lodge.privateTypes === 0 && <span>Shared Apartments Only</span>}
                 </div>
+                {lodge.shuttleApartments.length > 0 && <p className="lodge-shuttle-highlight"><span aria-hidden="true">🚌</span><span><strong>Free shuttle to Old Auditorium</strong><small>Available with {lodge.shuttleApartments.join(", ")}</small></span></p>}
                 {lodge.minimumPriceMinor !== null && <p className="listing-price">From {formatNaira(lodge.minimumPriceMinor)} <span className="price-unit">per {lodge.minimumPricingModel === "PER_PERSON" ? "guest" : "apartment"} for the stay · lowest listed rate</span></p>}
               </div>
             </Link>
