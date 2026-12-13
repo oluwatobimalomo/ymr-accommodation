@@ -1,4 +1,4 @@
-import { and, count, desc, eq, getTableColumns, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { accommodationCategories, bookings, lodges, supportTicketMessages, supportTickets } from "@/db/schema";
 import { authorize, authorizeAnyAssignedLodge, type Actor } from "@/lib/authz/authorize";
@@ -23,6 +23,38 @@ export interface CreateTicketInput {
   description: string;
 }
 
+export class ExistingOpenSupportTicketError extends Error {
+  constructor() {
+    super("You already have an open support ticket.");
+    this.name = "ExistingOpenSupportTicketError";
+  }
+}
+
+function normalizedTicketIdentity(email: string, phone: string) {
+  return {
+    email: email.trim().toLowerCase(),
+    phone: phone.replace(/\D/g, ""),
+  };
+}
+
+function matchingOpenTicketConditions(identity: { email: string; phone: string }) {
+  const conditions = [];
+  if (identity.email) conditions.push(sql`lower(btrim(${supportTickets.customerEmail})) = ${identity.email}`);
+  if (identity.phone) conditions.push(sql`regexp_replace(coalesce(${supportTickets.customerPhone}, ''), '\\D', '', 'g') = ${identity.phone}`);
+  return conditions;
+}
+
+/** Check active duplicates for a friendly response before the slower booking-reference verification. */
+export async function hasBlockingSupportTicket(email: string, phone: string) {
+  const identity = normalizedTicketIdentity(email, phone);
+  const conditions = matchingOpenTicketConditions(identity);
+  if (!conditions.length) return false;
+  const [ticket] = await getDb().select({ id: supportTickets.id }).from(supportTickets)
+    .where(and(inArray(supportTickets.status, ["OPEN", "WAITING_FOR_CUSTOMER", "ESCALATED"]), or(...conditions)))
+    .limit(1);
+  return Boolean(ticket);
+}
+
 /** Anyone can open a ticket - this is the public-facing entry point, no auth required. */
 export async function createTicket(input: CreateTicketInput) {
   if (!input.customerName.trim()) throw new Error("Your name is required.");
@@ -33,8 +65,24 @@ export async function createTicket(input: CreateTicketInput) {
   const contactPreference = input.contactPreference ?? "WHATSAPP";
   if (contactPreference !== "CALL" && contactPreference !== "WHATSAPP") throw new Error("Choose a valid contact preference.");
 
+  const identity = normalizedTicketIdentity(input.customerEmail, input.customerPhone);
+  const conditions = matchingOpenTicketConditions(identity);
+
   const db = getDb();
   return db.transaction(async (tx) => {
+    // Serialize submissions sharing either identity field to avoid two simultaneous posts
+    // both passing the duplicate check before either inserts its ticket.
+    const identityKeys = [identity.email && `email:${identity.email}`, identity.phone && `phone:${identity.phone}`]
+      .filter((key): key is string => Boolean(key))
+      .sort();
+    for (const key of identityKeys) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`support-ticket:${key}`}, 0))`);
+    }
+    const [existingOpenTicket] = await tx.select({ id: supportTickets.id }).from(supportTickets)
+      .where(and(inArray(supportTickets.status, ["OPEN", "WAITING_FOR_CUSTOMER", "ESCALATED"]), or(...conditions)))
+      .limit(1);
+    if (existingOpenTicket) throw new ExistingOpenSupportTicketError();
+
     const reference = await nextTicketReference();
     const [ticket] = await tx
       .insert(supportTickets)

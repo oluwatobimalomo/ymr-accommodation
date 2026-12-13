@@ -4,12 +4,15 @@ import { getDb } from "@/db/client";
 import { accommodationCategories, bookingOccupants, bookingOrders, bookings } from "@/db/schema";
 import { isSameOrigin } from "@/lib/auth/origin";
 import { safeErrorMessage } from "@/lib/safe-error";
-import { createTicket } from "@/lib/support/tickets";
+import { createTicket, ExistingOpenSupportTicketError, hasBlockingSupportTicket } from "@/lib/support/tickets";
 import { getSupportAutoReplyTopic } from "@/lib/support/auto-reply";
 import { enforcePublicRateLimits, normalizeRateLimitPhone } from "@/lib/auth/public-rate-limit";
 
 const bookingVerificationError = "We couldn’t verify those booking details. Check the reference and contact information, or leave the reference blank for general support.";
 const rateLimitError = "Too many requests. Please wait before sending another message.";
+function duplicateTicket(request: Request) {
+  return NextResponse.redirect(new URL("/support?duplicate=1", request.url), 303);
+}
 function supportError(request: Request, message: string) {
   return NextResponse.redirect(new URL(`/support?error=${encodeURIComponent(message)}`, request.url), 303);
 }
@@ -59,30 +62,26 @@ export async function POST(request: Request) {
   const form = await request.formData();
   try {
     const bookingRef = String(form.get("bookingReference") ?? "").trim();
+    const supplied = {
+      name: String(form.get("customerName") ?? ""),
+      email: String(form.get("customerEmail") ?? ""),
+      phone: String(form.get("customerPhone") ?? ""),
+    };
     let bookingId: string | undefined;
     let lodgeId = String(form.get("lodgeId") ?? "") || undefined;
     if (bookingRef) {
-      const supplied = {
-        name: String(form.get("customerName") ?? ""),
-        email: String(form.get("customerEmail") ?? ""),
-        phone: String(form.get("customerPhone") ?? ""),
-      };
-      const limits = await enforcePublicRateLimits(request, [
-        { scope: "support-ticket-ip", maxRequests: 10, windowMs: 60 * 60_000 },
-        { scope: "support-ticket-email", identity: normalizeEmail(supplied.email), bindIdentityToIp: true, maxRequests: 5, windowMs: 60 * 60_000 },
-      ]);
-      if (!limits.allowed) return supportError(request, rateLimitError);
       const booking = await verifiedBooking(bookingRef, supplied);
       if (!booking) return supportError(request, bookingVerificationError);
       bookingId = booking.bookingId;
       lodgeId = booking.lodgeId;
-    } else {
-      const limits = await enforcePublicRateLimits(request, [
-        { scope: "support-ticket-ip", maxRequests: 10, windowMs: 60 * 60_000 },
-        { scope: "support-ticket-email", identity: normalizeEmail(String(form.get("customerEmail") ?? "")), bindIdentityToIp: true, maxRequests: 5, windowMs: 60 * 60_000 },
-      ]);
-      if (!limits.allowed) return supportError(request, rateLimitError);
     }
+
+    if (await hasBlockingSupportTicket(supplied.email, supplied.phone)) return duplicateTicket(request);
+    const limits = await enforcePublicRateLimits(request, [
+      { scope: "support-ticket-ip", maxRequests: 10, windowMs: 60 * 60_000 },
+      { scope: "support-ticket-email", identity: normalizeEmail(supplied.email), bindIdentityToIp: true, maxRequests: 5, windowMs: 60 * 60_000 },
+    ]);
+    if (!limits.allowed) return supportError(request, rateLimitError);
 
     const ticket = await createTicket({
       bookingId,
@@ -100,6 +99,7 @@ export async function POST(request: Request) {
     );
     return NextResponse.redirect(new URL(`/support?reference=${ticket.reference}&answer=${autoReply}`, request.url), 303);
   } catch (e) {
+    if (e instanceof ExistingOpenSupportTicketError) return duplicateTicket(request);
     // Invalid and mismatched references intentionally share one result.
     if (String(form.get("bookingReference") ?? "").trim()) {
       return supportError(request, bookingVerificationError);

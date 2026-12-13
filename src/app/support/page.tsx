@@ -1,6 +1,7 @@
 import { ErrorBanner } from "@/components/AdminChrome";
 import { listActiveLodges } from "@/lib/booking/queries";
 import { getSupportAutoReply } from "@/lib/support/auto-reply";
+import { SupportDuplicateTicketDialog } from "@/components/SupportDuplicateTicketDialog";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Support" };
@@ -8,9 +9,9 @@ export const metadata = { title: "Support" };
 export default async function SupportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; reference?: string; answer?: string }>;
+  searchParams: Promise<{ error?: string; reference?: string; answer?: string; duplicate?: string }>;
 }) {
-  const { error, reference, answer } = await searchParams;
+  const { error, reference, answer, duplicate } = await searchParams;
 
   if (reference) {
     return (
@@ -37,6 +38,7 @@ export default async function SupportPage({
         <p>Send a note to our accommodation team. We’ll route it to the right lodge coordinator and contact you using your preferred method.</p>
       </div>
       <ErrorBanner error={error} />
+      <SupportDuplicateTicketDialog open={duplicate === "1"} />
 
       <div className="support-content">
       <form method="post" action="/api/support/create" className="card stack support-form">

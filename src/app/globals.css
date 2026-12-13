@@ -2853,6 +2853,12 @@ body:has(.admin-login-shell) main > .wrap {
 .support-auto-reply p { margin: 0; line-height: 1.6; }
 .support-auto-reply > div { display: flex; flex-wrap: wrap; gap: 16px; }
 .support-auto-reply a { color: #9a4c0b; font-weight: 700; }
+.support-duplicate-dialog { width: min(92vw, 460px); padding: 0; border: 1px solid #e1e8e3; border-radius: 22px; color: #202923; box-shadow: 0 24px 80px rgba(19,42,31,.24); }
+.support-duplicate-dialog::backdrop { background: rgba(17,32,25,.56); backdrop-filter: blur(3px); }
+.support-duplicate-dialog-content { display: grid; justify-items: center; gap: 14px; padding: clamp(24px, 6vw, 38px); text-align: center; }
+.support-duplicate-emoji { display: grid; width: 64px; height: 64px; place-items: center; border-radius: 50%; background: #fff2e3; font-size: 2rem; }
+.support-duplicate-dialog-content h2 { margin: 0; font-family: var(--font-display); font-size: clamp(1.35rem, 5vw, 1.7rem); }
+.support-duplicate-dialog-content p { margin: 0 0 4px; color: #56645c; line-height: 1.6; }
 
 /* Compact footer: one tidy row on desktop and a short stack on phones. */
 .site-footer { padding: 10px 0; }
