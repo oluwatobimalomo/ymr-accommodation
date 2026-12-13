@@ -41,6 +41,7 @@ export async function listActiveLodges() {
   const db = getDb();
   const [activeLodges, prices, shuttleRows] = await Promise.all([db.select({
     id: lodges.id, name: lodges.name, slug: lodges.slug, description: lodges.description, address: lodges.address, proximityKm: lodges.proximityKm,
+    familyGroupFriendly: lodges.familyGroupFriendly,
     imageRefs: sql<string[]>`COALESCE(ARRAY(SELECT CASE WHEN photo.image_value LIKE 'data:image/%' THEN '' ELSE photo.image_value END FROM unnest(${lodges.images}) WITH ORDINALITY AS photo(image_value, image_order) ORDER BY photo.image_order), ARRAY[]::text[])`,
   }).from(lodges).innerJoin(events, eq(events.id, lodges.eventId)).where(and(eq(lodges.status, "ACTIVE"), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN"))).orderBy(lodges.name), db
     .select({ lodgeId: accommodationCategories.lodgeId, minimumPriceMinor: min(accommodationCategories.defaultPriceMinor), apartmentTypes: sql<number>`count(*)`.mapWith(Number), privateTypes: sql<number>`count(*) filter (where ${accommodationCategories.mode} = 'PRIVATE')`.mapWith(Number), sharedTypes: sql<number>`count(*) filter (where ${accommodationCategories.mode} = 'SHARED')`.mapWith(Number), minimumPricingModel: sql<string>`(array_agg(${accommodationCategories.pricingModel} order by ${accommodationCategories.defaultPriceMinor} asc))[1]` })

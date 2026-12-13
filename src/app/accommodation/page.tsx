@@ -6,7 +6,7 @@ import { formatNaira } from "@/lib/format-currency";
 import { SavedBagNotice } from "@/components/SavedBagNotice";
 import { ComingSoon } from "@/components/ComingSoon";
 import { isPublicBookingEnabled } from "@/lib/public-booking";
-import { BusFront } from "lucide-react";
+import { BusFront, UsersRound } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Accommodation" };
@@ -53,7 +53,10 @@ export default async function AccommodationPage({ searchParams }: { searchParams
           {lodges.map((lodge) => (
             <Link key={lodge.id} href={`/accommodation/${lodge.slug}`} className="listing-card guest-lodge-card">
               <LodgeImagePreview lodgeId={lodge.id} images={lodge.imageRefs} alt={lodge.name} />
-              {lodge.hasFreeShuttle && <span className="lodge-shuttle-badge"><BusFront size={16} aria-hidden="true" />Free Shuttle</span>}
+              {(lodge.hasFreeShuttle || lodge.familyGroupFriendly) && <div className="lodge-card-badges">
+                {lodge.hasFreeShuttle && <span className="lodge-shuttle-badge"><BusFront size={16} aria-hidden="true" />Free Shuttle</span>}
+                {lodge.familyGroupFriendly && <span className="lodge-family-badge"><UsersRound size={16} aria-hidden="true" />Families &amp; Groups</span>}
+              </div>}
               <div className="listing-body">
                 <h3>{lodge.name}</h3>
                 <p className="listing-meta">{lodge.description || lodge.address || "See available rooms"}</p>

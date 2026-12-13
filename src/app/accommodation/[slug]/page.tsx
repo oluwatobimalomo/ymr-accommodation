@@ -6,7 +6,7 @@ import { LodgeImagePreview } from "@/components/LodgeImagePreview";
 import { getLodgeBySlug, listActiveCategoriesForLodge } from "@/lib/booking/queries";
 import { ComingSoon } from "@/components/ComingSoon";
 import { isPublicBookingEnabled } from "@/lib/public-booking";
-import { CarFront, UsersRound } from "lucide-react";
+import { CarFront } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -38,9 +38,8 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
           {lodge.address && <p className="guest-lodge-address">{lodge.address}</p>}
           {lodge.description && <p>{lodge.description}</p>}
           {allCategories.length > 0 && <span className="guest-result-count">{allCategories.length} {allCategories.length === 1 ? "apartment" : "apartments"} available</span>}
-          {(lodge.familyGroupFriendly || lodge.personalTransportRecommended) && <div className="guest-lodge-highlights" aria-label="Lodge highlights">
-            {lodge.familyGroupFriendly && <span><UsersRound size={17} aria-hidden="true" />Best for Families &amp; Groups</span>}
-            {lodge.personalTransportRecommended && <span><CarFront size={17} aria-hidden="true" />Personal transport recommended to the Old Auditorium</span>}
+          {lodge.personalTransportRecommended && <div className="guest-lodge-highlights" aria-label="Lodge highlights">
+            <span><CarFront size={17} aria-hidden="true" />Best for people with cars</span>
           </div>}
         </div>
         {lodge.imageCount > 0 && <LodgeImagePreview lodgeId={lodge.id} images={lodge.imageRefs} alt={`${lodge.name} accommodation`} />}
