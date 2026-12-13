@@ -49,7 +49,7 @@ export async function listActiveLodges() {
     .innerJoin(events, eq(events.id, lodges.eventId))
     .where(and(eq(accommodationCategories.status, "ACTIVE"), eq(lodges.status, "ACTIVE"), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN")))
     .groupBy(accommodationCategories.lodgeId),
-    db.select({ lodgeId: accommodationCategories.lodgeId, apartmentName: accommodationCategories.name })
+    db.select({ lodgeId: accommodationCategories.lodgeId })
       .from(accommodationCategories)
       .innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId))
       .innerJoin(events, eq(events.id, lodges.eventId))
@@ -58,15 +58,10 @@ export async function listActiveLodges() {
       .innerJoin(facilities, eq(facilities.id, unitFacilities.facilityId))
       .where(and(eq(accommodationCategories.status, "ACTIVE"), eq(accommodationUnits.status, "ACTIVE"), eq(lodges.status, "ACTIVE"), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN"), sql`lower(${facilities.name}) = 'free shuttle to old auditorium'`))]);
   const priceByLodge = new Map(prices.map((price) => [price.lodgeId, price]));
-  const shuttleApartmentsByLodge = new Map<string, string[]>();
-  for (const row of shuttleRows) {
-    const apartments = shuttleApartmentsByLodge.get(row.lodgeId) ?? [];
-    if (!apartments.includes(row.apartmentName)) apartments.push(row.apartmentName);
-    shuttleApartmentsByLodge.set(row.lodgeId, apartments);
-  }
+  const shuttleLodgeIds = new Set(shuttleRows.map((row) => row.lodgeId));
   return activeLodges.map((lodge) => {
     const price = priceByLodge.get(lodge.id);
-    return { ...lodge, minimumPriceMinor: price?.minimumPriceMinor ?? null, apartmentTypes: price?.apartmentTypes ?? 0, privateTypes: price?.privateTypes ?? 0, sharedTypes: price?.sharedTypes ?? 0, minimumPricingModel: price?.minimumPricingModel ?? null, shuttleApartments: shuttleApartmentsByLodge.get(lodge.id) ?? [] };
+    return { ...lodge, minimumPriceMinor: price?.minimumPriceMinor ?? null, apartmentTypes: price?.apartmentTypes ?? 0, privateTypes: price?.privateTypes ?? 0, sharedTypes: price?.sharedTypes ?? 0, minimumPricingModel: price?.minimumPricingModel ?? null, hasFreeShuttle: shuttleLodgeIds.has(lodge.id) };
   });
 }
 

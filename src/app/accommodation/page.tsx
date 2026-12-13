@@ -6,6 +6,7 @@ import { formatNaira } from "@/lib/format-currency";
 import { SavedBagNotice } from "@/components/SavedBagNotice";
 import { ComingSoon } from "@/components/ComingSoon";
 import { isPublicBookingEnabled } from "@/lib/public-booking";
+import { BusFront } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Accommodation" };
@@ -52,6 +53,7 @@ export default async function AccommodationPage({ searchParams }: { searchParams
           {lodges.map((lodge) => (
             <Link key={lodge.id} href={`/accommodation/${lodge.slug}`} className="listing-card guest-lodge-card">
               <LodgeImagePreview lodgeId={lodge.id} images={lodge.imageRefs} alt={lodge.name} />
+              {lodge.hasFreeShuttle && <span className="lodge-shuttle-badge"><BusFront size={16} aria-hidden="true" />Free Shuttle</span>}
               <div className="listing-body">
                 <h3>{lodge.name}</h3>
                 <p className="listing-meta">{lodge.description || lodge.address || "See available rooms"}</p>
@@ -61,7 +63,6 @@ export default async function AccommodationPage({ searchParams }: { searchParams
                   {lodge.privateTypes > 0 && lodge.sharedTypes === 0 && <span>Private Apartments Only</span>}
                   {lodge.sharedTypes > 0 && lodge.privateTypes === 0 && <span>Shared Apartments Only</span>}
                 </div>
-                {lodge.shuttleApartments.length > 0 && <p className="lodge-shuttle-highlight"><span aria-hidden="true">🚌</span><span><strong>Free shuttle to Old Auditorium</strong><small>Available with {lodge.shuttleApartments.join(", ")}</small></span></p>}
                 {lodge.minimumPriceMinor !== null && <p className="listing-price">From {formatNaira(lodge.minimumPriceMinor)} <span className="price-unit">per {lodge.minimumPricingModel === "PER_PERSON" ? "guest" : "apartment"} for the stay · lowest listed rate</span></p>}
               </div>
             </Link>

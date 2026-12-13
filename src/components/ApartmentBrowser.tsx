@@ -6,7 +6,6 @@ import { Badge } from "@/components/Badge";
 import { ImageCarousel } from "@/components/ImageCarousel";
 import { formatNaira } from "@/lib/format-currency";
 import { formatStayRange } from "@/lib/format-date";
-import { BusFront } from "lucide-react";
 
 export interface ApartmentListing {
   id: string;
@@ -300,7 +299,6 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodg
               {sharedCapacityLabel(apartment) && <Badge>{sharedCapacityLabel(apartment)}</Badge>}
               <span className={`apartment-availability ${available ? "is-available" : "is-sold-out"}`}><span aria-hidden="true" />{availabilityLabel(apartment.availableStock, apartment.mode)}</span>
             </div>
-            {hasAuditoriumShuttle(apartment.facilities) && <p className="shuttle-amenity-highlight"><BusFront size={18} aria-hidden="true" /><span><strong>Free shuttle to Old Auditorium</strong><small>Scheduled rides before sessions and back to the lodge afterward.</small></span></p>}
             {overview.length > 0 && <ul className="listing-meta overview-amenities" aria-label="Selected amenities">{overview.slice(0, 3).map((amenity) => <li key={amenity}>{expandAmenity(amenity)}</li>)}{overview.length > 3 && <li className="amenity-more">+{overview.length - 3} more</li>}</ul>}
             {(apartment.bedTypes.length > 0 || apartment.bedSizes.length > 0 || apartment.bedSpecifications.length > 0) && <p className="listing-meta"><strong>{[...apartment.bedTypes, ...apartment.bedSpecifications.filter((spec) => /single|double|bunk/i.test(spec))].filter((v, i, a) => a.indexOf(v) === i).join(", ") || "Beds"}</strong>{apartment.bedSizes.length > 0 ? ` · ${apartment.bedSizes.join(", ")}` : apartment.bedSpecifications.filter((spec) => /\d+x\d+/i.test(spec)).join(", ")}</p>}
             {formatStayRange(apartment.checkInDate, apartment.checkOutDate) && <p className="stay-date-line">{formatStayRange(apartment.checkInDate, apartment.checkOutDate)}</p>}
@@ -374,10 +372,6 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodg
 
 function expandAmenity(name: string) {
   return name.trim().toLowerCase() === "ac" ? "Air Conditioner" : name.replace(/\bac\b/gi, "Air Conditioner");
-}
-
-function hasAuditoriumShuttle(amenities: string[]) {
-  return amenities.some((amenity) => amenity.trim().toLocaleLowerCase() === "free shuttle to old auditorium");
 }
 
 function availabilityLabel(count: number, mode: "PRIVATE" | "SHARED") {
