@@ -15,6 +15,8 @@ export interface CreateLodgeInput {
   contactPhone?: string;
   whatsappGroupUrl?: string | null;
   privateBookingOnly?: boolean;
+  familyGroupFriendly?: boolean;
+  personalTransportRecommended?: boolean;
   images?: string[];
 }
 
@@ -87,6 +89,8 @@ export interface UpdateLodgeInput {
   contactPhone?: string;
   whatsappGroupUrl?: string | null;
   privateBookingOnly?: boolean;
+  familyGroupFriendly?: boolean;
+  personalTransportRecommended?: boolean;
   images?: string[];
 }
 

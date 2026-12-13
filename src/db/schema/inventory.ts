@@ -44,6 +44,8 @@ export const lodges = pgTable("lodges", {
   contactPhone: text("contact_phone").notNull().default(""),
   whatsappGroupUrl: text("whatsapp_group_url"),
   privateBookingOnly: boolean("private_booking_only").notNull().default(false),
+  familyGroupFriendly: boolean("family_group_friendly").notNull().default(false),
+  personalTransportRecommended: boolean("personal_transport_recommended").notNull().default(false),
   images: text("images").array().notNull().default([]),
   status: lodgeStatus("status").notNull().default("ACTIVE"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -19,7 +19,7 @@ import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
 
 export const dynamic = "force-dynamic";
 
-const BED_TYPES = ["Single Bed", "Double Bed", "Bunk"];
+const BED_TYPES = ["Single Bed", "Double Bed", "Bunk", "Triple Bed"];
 const BED_SIZES = ["4x6", "6x6", "3x6", "5x6"];
 
 export default async function ApartmentDetailPage({

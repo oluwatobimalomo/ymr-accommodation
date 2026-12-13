@@ -68,6 +68,7 @@ export async function listActiveLodges() {
 export async function getLodgeBySlug(slug: string) {
   const [row] = await getDb().select({
     id: lodges.id, name: lodges.name, slug: lodges.slug, status: lodges.status, description: lodges.description, address: lodges.address,
+    familyGroupFriendly: lodges.familyGroupFriendly, personalTransportRecommended: lodges.personalTransportRecommended,
     imageCount: sql<number>`COALESCE(cardinality(${lodges.images}), 0)::int`,
     imageRefs: sql<string[]>`COALESCE(ARRAY(SELECT CASE WHEN photo.image_value LIKE 'data:image/%' THEN '' ELSE photo.image_value END FROM unnest(${lodges.images}) WITH ORDINALITY AS photo(image_value, image_order) ORDER BY photo.image_order), ARRAY[]::text[])`,
   }).from(lodges).innerJoin(events, eq(events.id, lodges.eventId)).where(and(eq(lodges.slug, slug), eq(lodges.privateBookingOnly, false), eq(events.status, "OPEN"))).limit(1);

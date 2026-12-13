@@ -33,6 +33,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       contactPhone: String(form.get("contactPhone") ?? ""),
       whatsappGroupUrl: String(form.get("whatsappGroupUrl") ?? ""),
       privateBookingOnly: form.get("privateBookingOnly") === "on",
+      familyGroupFriendly: form.get("familyGroupFriendly") === "on",
+      personalTransportRecommended: form.get("personalTransportRecommended") === "on",
     });
   });
 }

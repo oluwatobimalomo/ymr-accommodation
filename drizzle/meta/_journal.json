@@ -281,6 +281,13 @@
       "when": 1796120000000,
       "tag": "0039_free_shuttle_amenity",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796130000000,
+      "tag": "0040_lodge_guest_highlights",
+      "breakpoints": true
     }
   ]
 }
