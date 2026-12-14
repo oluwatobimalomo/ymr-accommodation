@@ -7633,7 +7633,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
   .bedspace-room-picker.is-step-room .bedspace-room-option { min-height: 62px; }
   .bedspace-room-picker.is-step-bedspace .bedspace-active-room { max-height: none; }
   .bedspace-room-picker.is-step-bedspace .bedspace-active-room .bedspace-seat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) { inset: 8px; width: auto; height: calc(100dvh - 16px); max-height: none; padding: 16px; }
+  .apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) { box-sizing: border-box; inset: 8px; width: auto; height: calc(100dvh - 16px); max-height: none; margin: 0; padding: 16px; transform: none; }
   .apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .apartment-detail-layout { min-height: 0; }
   .apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .apartment-detail-copy { min-height: 0; }
   .apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .bedspace-pick-list { padding: 8px 10px; }
