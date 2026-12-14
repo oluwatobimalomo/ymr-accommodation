@@ -2981,6 +2981,7 @@ body:has(.admin-login-shell) main > .wrap {
   .legal-note { align-items: flex-start; flex-direction: column; }
   .admin-loading-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
 @media (max-width: 480px) {
   .booking-filters, .support-filters { grid-template-columns: 1fr; }
   .admin-filter-heading { grid-column: auto; }
@@ -7596,4 +7597,49 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
   .support-inbox-page .support-metrics { grid-template-columns: minmax(0, 1fr); }
   .support-ticket-dialog { width: calc(100vw - 12px); max-height: calc(100dvh - 12px); }
   .support-dialog-shell { max-height: calc(100dvh - 12px); }
+}
+
+/* Keep dormitory selection to one decision at a time. */
+.bedspace-step-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.bedspace-step-heading .eyebrow { display: block; margin-bottom: 4px; }
+.bedspace-step-heading h3 { margin: 0; font-size: 1.12rem; }
+.bedspace-selected-total { flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; background: #eaf3ed; color: #285f40; font-size: .82rem; font-weight: 700; }
+.bedspace-room-picker { display: flex; min-width: 0; min-height: 250px; flex-direction: column; gap: 10px; }
+.bedspace-floor-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 0; }
+.bedspace-floor-list button { min-height: 82px; justify-content: center; }
+.bedspace-step-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.bedspace-step-actions .bedspace-room-filters { margin-left: auto; }
+.bedspace-room-picker.is-step-room .bedspace-room-browser { flex: 1 1 auto; }
+.bedspace-room-picker.is-step-room .bedspace-room-list { display: grid; max-height: min(44dvh, 430px); flex: 1 1 auto; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); align-content: start; gap: 8px; overflow-y: auto; }
+.bedspace-room-picker.is-step-room .bedspace-room-option { width: auto; max-width: none; min-height: 68px; }
+.bedspace-room-picker.is-step-room .bedspace-room-option strong { font-size: .95rem; }
+.bedspace-room-picker.is-step-room .bedspace-room-option > span { font-size: .78rem; white-space: normal; }
+.bedspace-step-hint { margin: 0; color: var(--color-muted); font-size: .9rem; }
+.bedspace-another-room { align-self: flex-start; }
+.bedspace-room-picker.is-step-bedspace .bedspace-active-room { flex: 1 1 auto; min-height: 0; max-height: min(54dvh, 540px); }
+.bedspace-room-picker.is-step-bedspace .bedspace-active-room .bedspace-seat-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) { width: min(820px, calc(100vw - 32px)); height: min(900px, 94dvh); max-height: 94dvh; overflow: hidden; }
+.apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .apartment-detail-layout { height: 100%; grid-template-columns: minmax(0, 1fr); align-items: stretch; overflow: hidden; }
+.apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .apartment-detail-photo,
+.apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .apartment-detail-facts { display: none; }
+.apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .apartment-detail-copy { min-height: 0; max-height: none; gap: 8px; padding: 4px 0; overflow: hidden; }
+.apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .apartment-detail-intro { flex: 0 0 auto; }
+.apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .bedspace-pick-list { min-height: 0; max-height: none; height: auto; flex: 1 1 auto; }
+@media (max-width: 760px) {
+  .bedspace-room-picker { min-height: 220px; }
+  .bedspace-floor-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .bedspace-floor-list button { min-height: 68px; }
+  .bedspace-room-picker.is-step-room .bedspace-room-list { max-height: min(48dvh, 450px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bedspace-room-picker.is-step-room .bedspace-room-option { min-height: 62px; }
+  .bedspace-room-picker.is-step-bedspace .bedspace-active-room { max-height: none; }
+  .bedspace-room-picker.is-step-bedspace .bedspace-active-room .bedspace-seat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) { inset: 8px; width: auto; height: calc(100dvh - 16px); max-height: none; padding: 16px; }
+  .apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .apartment-detail-layout { min-height: 0; }
+  .apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .apartment-detail-copy { min-height: 0; }
+  .apartment-detail-dialog:has(.bedspace-room-picker.is-step-bedspace) .bedspace-pick-list { padding: 8px 10px; }
+}
+@media (max-width: 390px) {
+  .bedspace-step-heading h3 { font-size: 1rem; }
+  .bedspace-room-picker.is-step-room .bedspace-room-list { grid-template-columns: minmax(0, 1fr); }
+  .bedspace-step-actions .bedspace-room-filters { width: 100%; margin-left: 0; }
 }
