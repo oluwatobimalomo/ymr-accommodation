@@ -6125,6 +6125,25 @@ html, body, button, input, select, textarea {
   gap: 8px;
 }
 .bedspace-room-filters { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 5px; }
+.bedspace-floor-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.bedspace-floor-list button { display: flex; flex: 1 1 180px; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 54px; padding: 9px 12px; border: 1px solid #dbe5df; border-radius: 12px; background: #fff; color: #30483c; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.bedspace-floor-list button span { color: #68766e; font-size: .82em; font-weight: 500; }
+.bedspace-floor-list button.is-active { border-color: #b9cabe; background: #edf4ef; color: #204b37; }
+.floor-plan-editor { display: grid; gap: 12px; }
+.floor-plan-heading, .floor-plan-floor-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+.floor-plan-heading > span { color: #315342; font-weight: 700; }
+.floor-plan-card { display: grid; gap: 12px; padding: 14px; border: 1px solid #dce6df; border-radius: 14px; background: #f8faf8; }
+.floor-plan-card .field { margin: 0; }
+.floor-plan-floor-heading .field { flex: 1; }
+.floor-plan-group { display: grid; grid-template-columns: minmax(100px, .7fr) minmax(180px, 1fr) auto; align-items: end; gap: 10px; padding-top: 10px; border-top: 1px solid #e3e9e5; }
+.room-manager-floor { color: #6b776f; font-size: .86em; }
+@media (max-width: 640px) {
+  .floor-plan-heading, .floor-plan-floor-heading { align-items: stretch; flex-direction: column; }
+  .floor-plan-group { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .floor-plan-group .text-button { grid-column: 1 / -1; justify-self: start; }
+  .bedspace-floor-list { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 3px; }
+  .bedspace-floor-list button { flex: 0 0 min(78vw, 250px); }
+}
 .bedspace-room-filters button {
   display: inline-flex;
   min-height: 32px;

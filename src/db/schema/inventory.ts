@@ -123,6 +123,7 @@ export const rooms = pgTable("rooms", {
     .references(() => accommodationUnits.id, { onDelete: "restrict" }),
   name: text("name").notNull(),
   code: text("code").notNull(),
+  floorName: text("floor_name"),
   capacity: integer("capacity").notNull().default(0),
   genderRestriction: genderRestriction("gender_restriction").notNull().default("ANY"),
   status: roomStatus("status").notNull().default("ACTIVE"),

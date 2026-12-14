@@ -288,6 +288,13 @@
       "when": 1796130000000,
       "tag": "0040_lodge_guest_highlights",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796140000000,
+      "tag": "0041_room_floor_names",
+      "breakpoints": true
     }
   ]
 }

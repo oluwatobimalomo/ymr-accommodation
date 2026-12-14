@@ -22,6 +22,11 @@ const BED_SIZES = ["4x6", "6x6", "3x6", "5x6"];
 
 export function ApartmentForm({ lodgeId, facilities, action, defaultCheckInDate, defaultCheckOutDate }: Props) {
   const [mode, setMode] = useState<"PRIVATE" | "SHARED">("PRIVATE");
+  const [useFloorPlan, setUseFloorPlan] = useState(false);
+  const [floorPlan, setFloorPlan] = useState([
+    { floorName: "Ground Floor", groups: [{ roomCount: 2, bedspaceCount: 20 }, { roomCount: 2, bedspaceCount: 30 }] },
+    { floorName: "First Floor", groups: [{ roomCount: 2, bedspaceCount: 20 }, { roomCount: 2, bedspaceCount: 30 }] },
+  ]);
   const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
   const [overviewFacilities, setOverviewFacilities] = useState<string[]>([]);
   const amenityOptions = facilities.filter((f) => !["air conditioning", "bed"].includes(f.name.trim().toLowerCase()));
@@ -63,6 +68,14 @@ export function ApartmentForm({ lodgeId, facilities, action, defaultCheckInDate,
       ) : (
         <>
           <div className="field">
+            <label htmlFor="dormitory-layout">Room layout</label>
+            <select id="dormitory-layout" value={useFloorPlan ? "floor-plan" : "uniform"} onChange={(event) => setUseFloorPlan(event.target.value === "floor-plan")}>
+              <option value="uniform">Same number of bedspaces in every room</option>
+              <option value="floor-plan">Set rooms by floor</option>
+            </select>
+            <p className="listing-meta" style={{ margin: 0 }}>Choose a floor plan to set different bedspace counts for each group of rooms.</p>
+          </div>
+          <div className="field">
             <label htmlFor="genderRestriction">Gender</label>
             <select id="genderRestriction" name="genderRestriction" defaultValue="ANY">
               <option value="ANY">Any</option>
@@ -70,18 +83,34 @@ export function ApartmentForm({ lodgeId, facilities, action, defaultCheckInDate,
               <option value="FEMALE">Female</option>
             </select>
           </div>
-          <div className="field">
+          {!useFloorPlan && <div className="field">
             <label htmlFor="bedspaceCount">Number of bedspaces per room</label>
             <input id="bedspaceCount" name="bedspaceCount" type="number" min="1" required defaultValue={4} />
-          </div>
-          <div className="field">
+          </div>}
+          {!useFloorPlan && <div className="field">
             <label htmlFor="roomCount">Number of rooms</label>
             <input id="roomCount" name="roomCount" type="number" min="1" max="200" defaultValue={1} />
             <p className="listing-meta" style={{ margin: 0 }}>
               For a single dormitory hall, leave this at 1. For many small identical rooms (e.g. 190 rooms of 4), set the
               count here and they&rsquo;ll all be created together under this one listing.
             </p>
-          </div>
+          </div>}
+          {useFloorPlan && <>
+            <input type="hidden" name="roomPlan" value={JSON.stringify(floorPlan)} />
+            <div className="floor-plan-editor">
+              <div className="floor-plan-heading"><div><strong>Floor plan</strong><p className="listing-meta">Group rooms with the same bedspace capacity.</p></div><span>{floorPlan.reduce((rooms, floor) => rooms + floor.groups.reduce((sum, group) => sum + group.roomCount, 0), 0)} rooms · {floorPlan.reduce((spaces, floor) => spaces + floor.groups.reduce((sum, group) => sum + group.roomCount * group.bedspaceCount, 0), 0)} bedspaces</span></div>
+              {floorPlan.map((floor, floorIndex) => <section className="floor-plan-card" key={floorIndex}>
+                <div className="floor-plan-floor-heading"><label className="field"><span>Floor name</span><input value={floor.floorName} maxLength={60} onChange={(event) => setFloorPlan((current) => current.map((item, index) => index === floorIndex ? { ...item, floorName: event.target.value } : item))} /></label><button type="button" className="btn secondary" disabled={floorPlan.length <= 1} onClick={() => setFloorPlan((current) => current.filter((_, index) => index !== floorIndex))}>Remove floor</button></div>
+                {floor.groups.map((group, groupIndex) => <div className="floor-plan-group" key={groupIndex}>
+                  <label className="field"><span>Rooms</span><input type="number" min="0" max="200" value={group.roomCount} onChange={(event) => setFloorPlan((current) => current.map((item, index) => index === floorIndex ? { ...item, groups: item.groups.map((entry, i) => i === groupIndex ? { ...entry, roomCount: Number(event.target.value) } : entry) } : item))} /></label>
+                  <label className="field"><span>Bedspaces in each room</span><input type="number" min="1" max="200" value={group.bedspaceCount} onChange={(event) => setFloorPlan((current) => current.map((item, index) => index === floorIndex ? { ...item, groups: item.groups.map((entry, i) => i === groupIndex ? { ...entry, bedspaceCount: Number(event.target.value) } : entry) } : item))} /></label>
+                  <button type="button" className="text-button" aria-label={`Remove room group ${groupIndex + 1} from ${floor.floorName}`} disabled={floor.groups.length <= 1} onClick={() => setFloorPlan((current) => current.map((item, index) => index === floorIndex ? { ...item, groups: item.groups.filter((_, i) => i !== groupIndex) } : item))}>Remove group</button>
+                </div>)}
+                <button type="button" className="btn secondary" onClick={() => setFloorPlan((current) => current.map((item, index) => index === floorIndex ? { ...item, groups: [...item.groups, { roomCount: 1, bedspaceCount: 20 }] } : item))}>Add room group</button>
+              </section>)}
+              <button type="button" className="btn secondary" onClick={() => setFloorPlan((current) => [...current, { floorName: `Floor ${current.length + 1}`, groups: [{ roomCount: 1, bedspaceCount: 20 }] }])}>Add floor</button>
+            </div>
+          </>}
           <div className="field">
             <label htmlFor="priceNaira-shared">Total price per bedspace for this stay (₦)</label>
             <input id="priceNaira-shared" name="priceNaira" type="number" min="0" step="0.01" required />

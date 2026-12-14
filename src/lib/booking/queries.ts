@@ -129,6 +129,7 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
     bedspaceLetter: bedspaces.letter,
     bedspaceStatus: bedspaces.status,
     roomName: rooms.name,
+    floorName: rooms.floorName,
     roomGender: rooms.genderRestriction,
   }).from(accommodationUnits).innerJoin(rooms, eq(rooms.unitId, accommodationUnits.id)).innerJoin(bedspaces, eq(bedspaces.roomId, rooms.id))
     .where(and(inArray(accommodationUnits.categoryId, categoryIds), eq(accommodationUnits.status, "ACTIVE"), eq(rooms.status, "ACTIVE"), ne(bedspaces.status, "RETIRED"))) : [];
@@ -141,14 +142,14 @@ export async function listActiveCategoriesForLodge(lodgeId: string) {
   ]);
   const paidBedspaceIds = new Set(paidAssignments.map((row) => row.bedspaceId).filter((id): id is string => id !== null));
   const heldBedspaceIds = new Set(heldBedspaces.map((row) => row.bedspaceId).filter((id): id is string => id !== null));
-  const bedspacesByCategory = new Map<string, Array<{ id: string; letter: string; roomName: string; genderRestriction: string; status: "AVAILABLE" | "OCCUPIED" | "HELD" | "BLOCKED" | "MAINTENANCE" | "RETIRED" }>>();
+  const bedspacesByCategory = new Map<string, Array<{ id: string; letter: string; roomName: string; floorName: string | null; genderRestriction: string; status: "AVAILABLE" | "OCCUPIED" | "HELD" | "BLOCKED" | "MAINTENANCE" | "RETIRED" }>>();
   for (const bedspace of bedspaceRows) {
     const status = bedspace.bedspaceStatus !== "AVAILABLE" ? bedspace.bedspaceStatus as "BLOCKED" | "MAINTENANCE" | "RETIRED"
       : paidBedspaceIds.has(bedspace.bedspaceId) ? "OCCUPIED"
         : heldBedspaceIds.has(bedspace.bedspaceId) ? "HELD" : "AVAILABLE";
     const categoryBedspaces = bedspacesByCategory.get(bedspace.categoryId) ?? [];
     categoryBedspaces.push({
-      id: bedspace.bedspaceId, letter: bedspace.bedspaceLetter, roomName: bedspace.roomName, genderRestriction: bedspace.roomGender, status,
+      id: bedspace.bedspaceId, letter: bedspace.bedspaceLetter, roomName: bedspace.roomName, floorName: bedspace.floorName, genderRestriction: bedspace.roomGender, status,
     });
     bedspacesByCategory.set(bedspace.categoryId, categoryBedspaces);
   }

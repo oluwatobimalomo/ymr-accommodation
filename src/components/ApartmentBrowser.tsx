@@ -24,14 +24,14 @@ export interface ApartmentListing {
   bedTypes: string[];
   bedSizes: string[];
   bedSpecifications: string[];
-  bedspaceOptions: Array<{ id: string; roomName: string; letter: string; genderRestriction: string; status: "AVAILABLE" | "OCCUPIED" | "HELD" | "BLOCKED" | "MAINTENANCE" | "RETIRED" }>;
+  bedspaceOptions: Array<{ id: string; roomName: string; floorName: string | null; letter: string; genderRestriction: string; status: "AVAILABLE" | "OCCUPIED" | "HELD" | "BLOCKED" | "MAINTENANCE" | "RETIRED" }>;
   availableStock: number;
   totalStock: number;
   minOrderQuantity: number;
   maxOrderQuantity: number | null;
 }
 
-interface CartItem { categoryId: string; name: string; priceMinor: number; pricingModel: string; mode: "PRIVATE" | "SHARED"; customerSelectsBedspace?: boolean; quantity: number; availableStock?: number; maxOrderQuantity?: number | null; bedspaceIds?: string[]; bedspaceLabels?: Array<{ letter: string; roomName: string }>; lodgeName?: string; lodgeSlug?: string; stay?: string; }
+interface CartItem { categoryId: string; name: string; priceMinor: number; pricingModel: string; mode: "PRIVATE" | "SHARED"; customerSelectsBedspace?: boolean; quantity: number; availableStock?: number; maxOrderQuantity?: number | null; bedspaceIds?: string[]; bedspaceLabels?: Array<{ letter: string; roomName: string; floorName?: string | null }>; lodgeName?: string; lodgeSlug?: string; stay?: string; }
 interface Guest { name: string; gender: "" | "MALE" | "FEMALE"; }
 type ApartmentFilter = "ALL" | "PRIVATE" | "SHARED" | "AVAILABLE";
 const BAG_KEY = "ymr-accommodation-bag-v1";
@@ -135,8 +135,8 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodg
         const listing = apartments.find((apartment) => apartment.id === item.categoryId);
         const storedLabels = item.bedspaceLabels ?? item.bedspaceIds?.map((id) => {
           const option = listing?.bedspaceOptions.find((bedspace) => bedspace.id === id);
-          return option ? { letter: option.letter, roomName: option.roomName } : undefined;
-        }).filter((label): label is { letter: string; roomName: string } => label !== undefined);
+          return option ? { letter: option.letter, roomName: option.roomName, floorName: option.floorName } : undefined;
+        }).filter((label): label is { letter: string; roomName: string; floorName: string | null } => label !== undefined);
         return { ...item, lodgeName: item.lodgeName ?? (listing ? lodgeName : undefined), lodgeSlug: item.lodgeSlug ?? (listing ? lodgeSlug : undefined), bedspaceLabels: storedLabels, quantity: item.quantity ?? (item.bedspaceIds?.length || 1) };
       }) as CartItem[]);
     } catch { setBag([]); }
@@ -205,7 +205,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodg
     if (currentQuantity + adding < apartment.minOrderQuantity && apartment.mode === "SHARED") { setError(`Choose at least ${apartment.minOrderQuantity} bedspaces to add this apartment.`); return; }
     setError("");
     setSelectedBeds((current) => ({ ...current, [apartment.id]: [] }));
-    const selectedBedspaces = bedspaceIds.map((id) => apartment.bedspaceOptions.find((option) => option.id === id)).filter((option) => option !== undefined).map((option) => ({ letter: option.letter, roomName: option.roomName }));
+    const selectedBedspaces = bedspaceIds.map((id) => apartment.bedspaceOptions.find((option) => option.id === id)).filter((option) => option !== undefined).map((option) => ({ letter: option.letter, roomName: option.roomName, floorName: option.floorName }));
     setBag((current) => {
       const existing = current.find((item) => item.categoryId === apartment.id);
       if (existing) return current.map((item) => item.categoryId !== apartment.id ? item : item.mode === "SHARED" && apartment.customerSelectsBedspace
@@ -361,7 +361,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodg
             </div>
           </div>
         </form> : <>
-          <div className="bag-items">{bag.map((item) => <article className="bag-item" key={item.categoryId}><div><strong>{item.name} × {item.quantity}</strong><span>{formatNaira(itemAmount(item))}</span>{item.bedspaceLabels?.length ? <span>{item.bedspaceLabels.map((bedspace) => `BDS ${bedspace.letter}`).join(", ")}</span> : null}<div className="bag-quantity"><button type="button" aria-label={`Decrease ${item.name} quantity`} disabled={item.quantity <= 1} onClick={() => setBag((current) => current.map((entry) => entry.categoryId === item.categoryId ? { ...entry, quantity: entry.quantity - 1, bedspaceIds: entry.bedspaceIds?.slice(0, -1), bedspaceLabels: entry.bedspaceLabels?.slice(0, -1) } : entry))}>−</button><span>Quantity {item.quantity}</span>{(!item.customerSelectsBedspace || item.mode === "PRIVATE") && <button type="button" aria-label={`Increase ${item.name} quantity`} disabled={item.quantity >= Math.min(item.availableStock ?? Number.POSITIVE_INFINITY, item.maxOrderQuantity ?? Number.POSITIVE_INFINITY)} onClick={() => setBag((current) => current.map((entry) => entry.categoryId === item.categoryId ? { ...entry, quantity: entry.quantity + 1 } : entry))}>+</button>}</div></div><button className="text-button remove-bag-item" type="button" onClick={() => setBag((current) => current.filter((entry) => entry.categoryId !== item.categoryId))}>Remove</button></article>)}</div>
+          <div className="bag-items">{bag.map((item) => <article className="bag-item" key={item.categoryId}><div><strong>{item.name} × {item.quantity}</strong><span>{formatNaira(itemAmount(item))}</span>{item.bedspaceLabels?.length ? <span>{item.bedspaceLabels.map((bedspace) => [bedspace.floorName, bedspace.roomName, `BDS ${bedspace.letter}`].filter(Boolean).join(" · ")).join(", ")}</span> : null}<div className="bag-quantity"><button type="button" aria-label={`Decrease ${item.name} quantity`} disabled={item.quantity <= 1} onClick={() => setBag((current) => current.map((entry) => entry.categoryId === item.categoryId ? { ...entry, quantity: entry.quantity - 1, bedspaceIds: entry.bedspaceIds?.slice(0, -1), bedspaceLabels: entry.bedspaceLabels?.slice(0, -1) } : entry))}>−</button><span>Quantity {item.quantity}</span>{(!item.customerSelectsBedspace || item.mode === "PRIVATE") && <button type="button" aria-label={`Increase ${item.name} quantity`} disabled={item.quantity >= Math.min(item.availableStock ?? Number.POSITIVE_INFINITY, item.maxOrderQuantity ?? Number.POSITIVE_INFINITY)} onClick={() => setBag((current) => current.map((entry) => entry.categoryId === item.categoryId ? { ...entry, quantity: entry.quantity + 1 } : entry))}>+</button>}</div></div><button className="text-button remove-bag-item" type="button" onClick={() => setBag((current) => current.filter((entry) => entry.categoryId !== item.categoryId))}>Remove</button></article>)}</div>
           <div className="bag-total"><span>Total</span><strong>{formatNaira(total)}</strong></div>
           <div className="bag-actions"><button type="button" className="btn" onClick={() => setCheckout(true)}>Checkout</button><button type="button" className="btn secondary" onClick={() => setBagOpen(false)}>Keep shopping</button></div>
         </>}
@@ -413,10 +413,20 @@ function BedspaceSeatMap({ options, selectedIds, onToggle }: { options: Bedspace
   const [roomPage, setRoomPage] = useState(0);
   const [roomsPerPage, setRoomsPerPage] = useState(10);
   const roomListRef = useRef<HTMLDivElement | null>(null);
-  const roomNames = [...new Set(options.map((option) => option.roomName))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+  const floorNames = [...new Set(options.map((option) => option.floorName?.trim() || "Rooms"))];
+  const initialFloor = options.find((option) => selectedIds.includes(option.id))?.floorName?.trim() || floorNames.find((floorName) => options.some((option) => (option.floorName?.trim() || "Rooms") === floorName && option.status === "AVAILABLE")) || floorNames[0] || "Rooms";
+  const [activeFloor, setActiveFloor] = useState(initialFloor);
+  const floorOptions = floorNames.map((floorName) => ({
+    name: floorName,
+    rooms: new Set(options.filter((option) => (option.floorName?.trim() || "Rooms") === floorName).map((option) => option.roomName)).size,
+    available: options.filter((option) => (option.floorName?.trim() || "Rooms") === floorName && option.status === "AVAILABLE").length,
+  }));
+  const currentFloor = floorNames.includes(activeFloor) ? activeFloor : initialFloor;
+  const floorBedspaces = options.filter((option) => (option.floorName?.trim() || "Rooms") === currentFloor);
+  const roomNames = [...new Set(floorBedspaces.map((option) => option.roomName))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
   const [activeRoom, setActiveRoom] = useState(() => options.find((option) => selectedIds.includes(option.id))?.roomName ?? roomNames.find((roomName) => options.some((option) => option.roomName === roomName && option.status === "AVAILABLE")) ?? roomNames[0] ?? "");
   const [roomFilter, setRoomFilter] = useState<"ALL" | "AVAILABLE" | "FULL">("ALL");
-  const availableByRoom = new Map(roomNames.map((roomName) => [roomName, options.filter((option) => option.roomName === roomName && option.status === "AVAILABLE").length]));
+  const availableByRoom = new Map(roomNames.map((roomName) => [roomName, floorBedspaces.filter((option) => option.roomName === roomName && option.status === "AVAILABLE").length]));
   const visibleRoomNames = roomNames.filter((name) => roomFilter === "ALL" || (roomFilter === "AVAILABLE" ? (availableByRoom.get(name) ?? 0) > 0 : (availableByRoom.get(name) ?? 0) === 0));
   const displayedRoom = visibleRoomNames.includes(activeRoom) ? activeRoom : visibleRoomNames[0] ?? "";
   const pageCount = Math.max(1, Math.ceil(visibleRoomNames.length / roomsPerPage));
@@ -424,7 +434,7 @@ function BedspaceSeatMap({ options, selectedIds, onToggle }: { options: Bedspace
   const pagedRoomNames = visibleRoomNames.slice(currentRoomPage * roomsPerPage, (currentRoomPage + 1) * roomsPerPage);
   const firstRoomNumber = visibleRoomNames.length === 0 ? 0 : currentRoomPage * roomsPerPage + 1;
   const lastRoomNumber = Math.min((currentRoomPage + 1) * roomsPerPage, visibleRoomNames.length);
-  const activeRoomOptions = options.filter((option) => option.roomName === displayedRoom).sort((a, b) => a.letter.localeCompare(b.letter, undefined, { numeric: true, sensitivity: "base" }));
+  const activeRoomOptions = floorBedspaces.filter((option) => option.roomName === displayedRoom).sort((a, b) => a.letter.localeCompare(b.letter, undefined, { numeric: true, sensitivity: "base" }));
   const availableCount = activeRoomOptions.filter((option) => option.status === "AVAILABLE").length;
   const selectedCount = activeRoomOptions.filter((option) => selectedIds.includes(option.id)).length;
   useEffect(() => {
@@ -450,11 +460,13 @@ function BedspaceSeatMap({ options, selectedIds, onToggle }: { options: Bedspace
   }, [visibleRoomNames.length]);
   return <>
     <div className="bedspace-room-picker">
+      {floorOptions.length > 1 && <nav className="bedspace-floor-list" aria-label="Choose a floor">{floorOptions.map((floor) => <button key={floor.name} type="button" className={currentFloor === floor.name ? "is-active" : ""} aria-pressed={currentFloor === floor.name} onClick={() => { setActiveFloor(floor.name); setRoomPage(0); setRoomFilter("ALL"); const nextRoom = options.find((option) => (option.floorName?.trim() || "Rooms") === floor.name && option.status === "AVAILABLE")?.roomName ?? options.find((option) => (option.floorName?.trim() || "Rooms") === floor.name)?.roomName; if (nextRoom) setActiveRoom(nextRoom); }}>{floor.name}<span>{floor.rooms} rooms · {floor.available} available</span></button>)}</nav>}
       <div className="bedspace-room-browser">
+        {floorOptions.length > 1 && <span className="eyebrow">Choose a room on {currentFloor}</span>}
         {roomNames.length > 1 && <div className="bedspace-room-filters" aria-label="Filter rooms">{([{ key: "ALL", label: "All rooms", count: roomNames.length }, { key: "AVAILABLE", label: "Available", count: roomNames.filter((name) => (availableByRoom.get(name) ?? 0) > 0).length }, { key: "FULL", label: "Full", count: roomNames.filter((name) => availableByRoom.get(name) === 0).length }] as const).map((filter) => <button key={filter.key} type="button" className={roomFilter === filter.key ? "is-active" : ""} aria-pressed={roomFilter === filter.key} onClick={() => { setRoomFilter(filter.key); setRoomPage(0); }}>{filter.label}<span>{filter.count}</span></button>)}</div>}
         {visibleRoomNames.length === 0 ? <p className="empty-state">No rooms match this filter.</p> : <>
-          <div ref={roomListRef} className="bedspace-room-list" aria-label="Rooms">{pagedRoomNames.map((roomName) => {
-          const roomOptions = options.filter((option) => option.roomName === roomName);
+          <div ref={roomListRef} className="bedspace-room-list" aria-label={`${currentFloor} rooms`}>{pagedRoomNames.map((roomName) => {
+          const roomOptions = floorBedspaces.filter((option) => option.roomName === roomName);
           const available = availableByRoom.get(roomName) ?? 0;
           const selectedInRoom = roomOptions.filter((option) => selectedIds.includes(option.id)).length;
           const capacity = roomOptions.filter((option) => option.status !== "RETIRED").length;
@@ -463,7 +475,7 @@ function BedspaceSeatMap({ options, selectedIds, onToggle }: { options: Bedspace
           {visibleRoomNames.length > roomsPerPage && <nav className="bedspace-room-pagination" aria-label="Room pages"><span>Showing {firstRoomNumber}–{lastRoomNumber} of {visibleRoomNames.length} rooms</span><div><button type="button" disabled={currentRoomPage === 0} onClick={() => { const page = Math.max(0, currentRoomPage - 1); setRoomPage(page); setActiveRoom(visibleRoomNames[page * roomsPerPage] ?? activeRoom); }}>Previous</button><span>Page {currentRoomPage + 1} of {pageCount}</span><button type="button" disabled={currentRoomPage >= pageCount - 1} onClick={() => { const page = Math.min(pageCount - 1, currentRoomPage + 1); setRoomPage(page); setActiveRoom(visibleRoomNames[page * roomsPerPage] ?? activeRoom); }}>Next</button></div></nav>}
         </>}
       </div>
-      {displayedRoom ? <section className="bedspace-active-room" aria-label={`${displayedRoom} bedspaces`}>
+      {displayedRoom ? <section className="bedspace-active-room" aria-label={`${currentFloor}, ${displayedRoom} bedspaces`}>
         <header><div><h3>{displayedRoom}</h3><p>{roomCapacityLabel(activeRoomOptions.filter((option) => option.status !== "RETIRED").length, availableCount, selectedCount)}</p></div>{selectedCount > 0 && <span>{selectedCount} selected</span>}</header>
         <div className="bedspace-seat-grid">{activeRoomOptions.map((option) => {
     const isAvailable = option.status === "AVAILABLE";

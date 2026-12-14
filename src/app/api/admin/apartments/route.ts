@@ -17,6 +17,17 @@ export async function POST(request: Request) {
 
   try {
     const mode = String(form.get("mode")) as "PRIVATE" | "SHARED";
+    const roomPlanValue = String(form.get("roomPlan") ?? "").trim();
+    let roomPlan: Array<{ floorName: string; groups: Array<{ roomCount: number; bedspaceCount: number }> }> | undefined;
+    if (roomPlanValue) {
+      try {
+        const parsed: unknown = JSON.parse(roomPlanValue);
+        if (!Array.isArray(parsed)) throw new Error();
+        roomPlan = parsed as typeof roomPlan;
+      } catch {
+        throw new Error("The floor plan could not be read. Please review it and try again.");
+      }
+    }
     const checkInDate = String(form.get("checkInDate") ?? "").trim();
     const checkOutDate = String(form.get("checkOutDate") ?? "").trim();
     if (!checkInDate || !checkOutDate) throw new Error("Choose both the check-in and check-out dates.");
@@ -38,6 +49,7 @@ export async function POST(request: Request) {
       genderRestriction: mode === "SHARED" ? (String(form.get("genderRestriction")) as "ANY" | "MALE" | "FEMALE") : undefined,
       bedspaceCount: mode === "SHARED" ? Number(form.get("bedspaceCount") ?? 0) : undefined,
       roomCount: mode === "SHARED" ? Number(form.get("roomCount") ?? 1) : undefined,
+      roomPlan: mode === "SHARED" ? roomPlan : undefined,
       unitCount: mode === "PRIVATE" ? Number(String(form.get("unitCount") ?? "1").trim() || 1) : undefined,
     });
 

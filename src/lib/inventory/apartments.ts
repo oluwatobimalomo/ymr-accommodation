@@ -60,6 +60,8 @@ export interface CreateApartmentInput {
    * ones - all 190 rooms share one category, one price, one listing.
    */
   roomCount?: number;
+  /** Optional multi-floor room plan for shared apartments. */
+  roomPlan?: Array<{ floorName: string; groups: Array<{ roomCount: number; bedspaceCount: number }> }>;
   /** Number of independently bookable PRIVATE rooms/units. Defaults to one. */
   unitCount?: number;
 }
@@ -100,7 +102,8 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
   authorize(actor, "inventory.write");
   if (!input.name.trim()) throw new Error("Apartment name is required.");
   if (!Number.isFinite(input.priceNaira) || input.priceNaira <= 0) throw new Error("Please enter a valid price.");
-  const roomCount = input.mode === "SHARED" ? input.roomCount ?? 1 : 0;
+  const roomPlan = input.mode === "SHARED" && input.roomPlan?.length ? normalizeRoomPlan(input.roomPlan) : null;
+  const roomCount = input.mode === "SHARED" ? roomPlan?.reduce((sum, floor) => sum + floor.groups.reduce((floorSum, group) => floorSum + group.roomCount, 0), 0) ?? input.roomCount ?? 1 : 0;
   const unitCount = input.mode === "PRIVATE" ? input.unitCount ?? 1 : 1;
   if (!Number.isInteger(roomCount) || roomCount < (input.mode === "SHARED" ? 1 : 0) || roomCount > 200) {
     throw new Error("Enter a valid number of rooms from 1 to 200 for shared apartments.");
@@ -166,27 +169,21 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
     }
 
     if (input.mode === "SHARED") {
-      const bedspacesPerRoom = input.bedspaceCount ?? 0;
-      if (bedspacesPerRoom < 1) throw new Error("Please enter at least 1 bedspace.");
-
-      for (let r = 0; r < roomCount; r++) {
-        const [room] = await tx
-          .insert(rooms)
-          .values({
-            unitId: unit.id,
-            name: roomCount > 1 ? `Room ${r + 1}` : input.name,
-            code: `R${r + 1}`,
-            genderRestriction: input.genderRestriction ?? "ANY",
-          })
-          .returning();
-        if (!room) throw new Error("Could not create the apartment.");
-
-        const values = Array.from({ length: bedspacesPerRoom }, (_, i) => ({
-          roomId: room.id,
-          letter: bedspaceLabelForIndex(i),
-        }));
-        await tx.insert(bedspaces).values(values);
-      }
+      const generatedRooms = roomPlan
+        ? roomPlan.flatMap((floor) => floor.groups.flatMap((group) => Array.from({ length: group.roomCount }, () => ({ floorName: floor.floorName, capacity: group.bedspaceCount }))))
+        : Array.from({ length: roomCount }, () => ({ floorName: null as string | null, capacity: input.bedspaceCount ?? 0 }));
+      if (generatedRooms.some((room) => room.capacity < 1)) throw new Error("Please enter at least 1 bedspace per room.");
+      const createdRooms = await tx.insert(rooms).values(generatedRooms.map((room, index) => ({
+        unitId: unit.id,
+        name: roomCount > 1 ? `Room ${index + 1}` : input.name,
+        code: `R${index + 1}`,
+        floorName: room.floorName,
+        capacity: room.capacity,
+        genderRestriction: input.genderRestriction ?? "ANY",
+      }))).returning();
+      if (createdRooms.length !== roomCount) throw new Error("Could not create all dormitory rooms.");
+      const bedspaceRows = createdRooms.flatMap((room) => Array.from({ length: room.capacity }, (_, index) => ({ roomId: room.id, letter: bedspaceLabelForIndex(index) })));
+      if (bedspaceRows.length) await tx.insert(bedspaces).values(bedspaceRows);
     }
 
     await recordAudit(tx, {
@@ -199,6 +196,33 @@ export async function createApartment(actor: Actor, input: CreateApartmentInput)
 
     return { categoryId: category.id, unitId: unit.id };
   });
+}
+
+function normalizeRoomPlan(plan: CreateApartmentInput["roomPlan"]) {
+  if (!Array.isArray(plan) || !plan.length || plan.length > 20) throw new Error("Add at least one floor to the room layout.");
+  const seenFloors = new Set<string>();
+  let totalRooms = 0;
+  let totalBedspaces = 0;
+  const normalized = plan.map((floor) => {
+    if (!floor || typeof floor.floorName !== "string" || !Array.isArray(floor.groups)) throw new Error("Review the floor plan and try again.");
+    const floorName = floor.floorName.trim();
+    const floorKey = floorName.toLocaleLowerCase();
+    if (!floorName || floorName.length > 60 || seenFloors.has(floorKey)) throw new Error("Each floor needs a unique name (up to 60 characters).");
+    seenFloors.add(floorKey);
+    if (!floor.groups.length || floor.groups.length > 20) throw new Error(`Add a room-size group for ${floorName}.`);
+    const groups = floor.groups.map((group) => {
+      if (!group || !Number.isInteger(group.roomCount) || group.roomCount < 0 || group.roomCount > 200) throw new Error(`Enter a valid room count for ${floorName}.`);
+      if (!Number.isInteger(group.bedspaceCount) || group.bedspaceCount < 1 || group.bedspaceCount > 200) throw new Error(`Bedspaces per room on ${floorName} must be from 1 to 200.`);
+      totalRooms += group.roomCount;
+      totalBedspaces += group.roomCount * group.bedspaceCount;
+      return group;
+    }).filter((group) => group.roomCount > 0);
+    if (!groups.length) throw new Error(`${floorName} needs at least one room.`);
+    return { floorName, groups };
+  });
+  if (totalRooms < 1 || totalRooms > 200) throw new Error("The room plan must contain between 1 and 200 rooms.");
+  if (totalBedspaces > 10000) throw new Error("The room plan cannot exceed 10,000 bedspaces.");
+  return normalized;
 }
 
 export interface ApartmentSummary {

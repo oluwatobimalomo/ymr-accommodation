@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 type BedspaceAvailability = "AVAILABLE" | "OCCUPIED" | "HELD" | "BLOCKED" | "MAINTENANCE" | "RETIRED";
 type Room = {
-  room: { id: string; name: string };
+  room: { id: string; name: string; floorName?: string | null };
   bedspaceList: Array<{ id: string; letter: string; status: Exclude<BedspaceAvailability, "OCCUPIED" | "HELD">; availability: BedspaceAvailability }>;
 };
 
@@ -86,6 +86,7 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = 
               const total = room.bedspaceList.filter((space) => space.status !== "RETIRED").length;
               return <button type="button" key={room.room.id} className={`room-manager-option${selectedRoom?.room.id === room.room.id ? " is-selected" : ""}`} aria-pressed={selectedRoom?.room.id === room.room.id} onClick={() => setSelectedId(room.room.id)}>
                 <span className="room-manager-option-top"><strong>{room.room.name}</strong><span className={`room-availability-tag${available === 0 && total > 0 ? " is-full" : ""}`}>{available === 0 && total > 0 ? "Full" : `${available} available`}</span></span>
+                {room.room.floorName && <span className="room-manager-floor">{room.room.floorName}</span>}
                 <span>{total} {total === 1 ? "bedspace" : "bedspaces"}</span>
               </button>;
             })}
@@ -97,7 +98,7 @@ export function ApartmentRoomInventory({ apartmentId, rooms, canEditInventory = 
         </section>
 
         {selectedRoom ? <section className="room-inspector" aria-labelledby="selected-room-title">
-          <header><div><span className="eyebrow">Selected room</span><h3 id="selected-room-title">{selectedRoom.room.name}</h3><p>{selectedRoom.bedspaceList.filter((space) => space.status !== "RETIRED").length} bedspaces · {selectedRoom.bedspaceList.filter((space) => space.availability === "AVAILABLE").length} available</p></div></header>
+          <header><div><span className="eyebrow">Selected room{selectedRoom.room.floorName ? ` · ${selectedRoom.room.floorName}` : ""}</span><h3 id="selected-room-title">{selectedRoom.room.name}</h3><p>{selectedRoom.bedspaceList.filter((space) => space.status !== "RETIRED").length} bedspaces · {selectedRoom.bedspaceList.filter((space) => space.availability === "AVAILABLE").length} available</p></div></header>
           <div className="room-inspector-beds" aria-label={`${selectedRoom.room.name} bedspaces`}>
             {visibleBedspaces.length ? visibleBedspaces.map((space) => <div className={`room-inspector-bed is-${space.availability.toLowerCase()}`} key={space.id}><strong>{space.letter}</strong><span>{STATUS_LABEL[space.availability]}</span></div>) : <p className="room-manager-empty">This room has no bedspaces yet.</p>}
           </div>
