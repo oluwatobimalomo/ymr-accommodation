@@ -6,7 +6,7 @@ import { authorize, authorizeAnyAssignedLodge, type Actor } from "@/lib/authz/au
 import { bookingCancellationEmailMessage } from "@/lib/email/booking-cancellation-message";
 import { processPendingEmails } from "@/lib/email/outbox";
 
-export interface BookingListFilters { status?: string; lodgeId?: string; from?: string; to?: string; q?: string; page?: string; all?: boolean }
+export interface BookingListFilters { status?: string; allocation?: string; lodgeId?: string; from?: string; to?: string; q?: string; page?: string; all?: boolean }
 
 export async function getBookingsDashboard(actor: Actor, filters: BookingListFilters = {}) {
   authorizeAnyAssignedLodge(actor, "booking.read");
@@ -26,6 +26,8 @@ export async function getBookingsDashboard(actor: Actor, filters: BookingListFil
   else if (canSeeFinancials && ["PENDING", "PAID", "FAILED", "REFUNDED", "CANCELLED"].includes(filters.status ?? "")) {
     where.push(eq(bookings.paymentStatus, filters.status as never));
   }
+  if (filters.allocation === "UNALLOCATED") where.push(eq(bookings.allocationStatus, "NOT_ALLOCATED"));
+  else if (filters.allocation === "ALLOCATED") where.push(eq(bookings.allocationStatus, "FULLY_ALLOCATED"));
   if (filters.lodgeId && globallyScoped) where.push(eq(lodges.id, filters.lodgeId));
   if (filters.from && !Number.isNaN(Date.parse(filters.from))) where.push(gte(bookings.createdAt, new Date(`${filters.from}T00:00:00`)));
   if (filters.to && !Number.isNaN(Date.parse(filters.to))) where.push(lte(bookings.createdAt, new Date(`${filters.to}T23:59:59.999`)));

@@ -33,7 +33,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   const { rows, totals, transactionCount, page, limit } = data;
   const operationTimestamps = await getBookingOperationTimestamps(rows.map((booking) => booking.id));
   const query = new URLSearchParams();
-  for (const key of ["status", "lodgeId", "from", "to", "q"]) if (params[key]) query.set(key, params[key]!);
+  for (const key of ["status", "allocation", "lodgeId", "from", "to", "q"]) if (params[key]) query.set(key, params[key]!);
   const previousQuery = new URLSearchParams(query);
   previousQuery.set("page", String(page - 1));
   const nextQuery = new URLSearchParams(query);
@@ -57,6 +57,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
       <form method="get" className="directory-tools booking-filters" aria-label="Filter bookings">
         <div className="admin-filter-heading"><div><span className="eyebrow">Refine results</span><strong>Booking filters</strong></div><span>Results update when a filter changes</span></div>
         {canSeeFinancials && <label className="directory-sort"><span>Payment status</span><AutoSubmitSelect name="status" defaultValue={params.status ?? ""} options={[{ value: "", label: "All statuses" }, { value: "PAID", label: "Successful · Paid" }, ...(isSuperAdmin ? [{ value: "COMPLIMENTARY", label: "Complimentary" }] : []), { value: "PENDING", label: "Pending" }, { value: "FAILED", label: "Failed" }, { value: "CANCELLED", label: "Cancelled · Abandoned" }, { value: "REFUNDED", label: "Refunded" }]} /></label>}
+        <label className="directory-sort"><span>Allocation status</span><AutoSubmitSelect name="allocation" defaultValue={params.allocation ?? ""} options={[{ value: "", label: "All allocations" }, { value: "UNALLOCATED", label: "Unallocated" }, { value: "ALLOCATED", label: "Fully allocated" }]} /></label>
         <label className="directory-sort"><span>Lodge</span><AutoSubmitSelect name="lodgeId" defaultValue={params.lodgeId ?? ""} options={[{ value: "", label: "All lodges" }, ...lodges.map((lodge) => ({ value: lodge.id, label: lodge.name }))]} /></label>
         <label className="support-date-filter"><span>From</span><AutoSubmitDate name="from" defaultValue={params.from} /></label>
         <label className="support-date-filter"><span>To</span><AutoSubmitDate name="to" defaultValue={params.to} /></label>
@@ -64,7 +65,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
         <button className="btn secondary" type="submit">Search</button>
       </form>
       <details className="booking-export-options"><summary>Export bookings</summary><form action="/api/admin/bookings.csv" method="get" className="booking-export-form">
-        {(["status", "lodgeId", "from", "to", "q"] as const).map((key) => params[key] ? <input key={key} type="hidden" name={key} value={params[key]} /> : null)}
+        {(["status", "allocation", "lodgeId", "from", "to", "q"] as const).map((key) => params[key] ? <input key={key} type="hidden" name={key} value={params[key]} /> : null)}
         <fieldset><legend>Select columns to include</legend>{[["reference","Reference"],["createdAt","Order date"],["name","Customer name"],["phone","Phone number"],["email","Email address"],["lodge","Lodge"],["apartment","Apartment"],...(canSeeFinancials ? [["amount","Amount paid"],["payment","Order status"]] : []),["stay","Accommodation status"]].map(([value,label]) => <label key={value}><input type="checkbox" name="column" value={value} defaultChecked />{label}</label>)}</fieldset>
         <button className="btn secondary" type="submit">Download CSV</button>
       </form></details>
