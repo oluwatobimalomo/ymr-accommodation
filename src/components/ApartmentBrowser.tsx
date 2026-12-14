@@ -430,6 +430,36 @@ function BedspaceSeatMap({ options, selectedIds, onToggle }: { options: Bedspace
   const selectedCount = activeRoomOptions.filter((option) => selectedIds.includes(option.id)).length;
   const selectedTotal = selectedIds.length;
 
+  // Keep the original room-and-bedspace layout for small apartments. The guided
+  // floor → room → bedspace flow is reserved for larger dormitory inventories.
+  const usesGuidedPicker = options.filter((option) => option.status !== "RETIRED").length > 4;
+
+  if (!usesGuidedPicker) {
+    return <div className="bedspace-room-picker is-compact">
+      {hasFloors && <nav className="bedspace-floor-list" aria-label="Choose a floor">{floorOptions.map((floor) => <button key={floor.name} type="button" className={currentFloor === floor.name ? "is-active" : ""} aria-pressed={currentFloor === floor.name} onClick={() => { setActiveFloor(floor.name); setRoomFilter("ALL"); setRoomPage(0); const nextRoom = options.find((option) => (option.floorName?.trim() || "Rooms") === floor.name && option.status === "AVAILABLE")?.roomName ?? options.find((option) => (option.floorName?.trim() || "Rooms") === floor.name)?.roomName; setActiveRoom(nextRoom ?? ""); }}>{floor.name}<span>{floor.rooms} rooms · {floor.available} available</span></button>)}</nav>}
+      <div className="bedspace-room-browser">
+        {hasFloors && <span className="eyebrow">Choose a room on {currentFloor}</span>}
+        {roomNames.length > 1 && <div className="bedspace-room-filters" aria-label="Filter rooms">{([{ key: "ALL", label: "All rooms", count: roomNames.length }, { key: "AVAILABLE", label: "Available", count: roomNames.filter((name) => (availableByRoom.get(name) ?? 0) > 0).length }, { key: "FULL", label: "Full", count: roomNames.filter((name) => (availableByRoom.get(name) ?? 0) === 0).length }] as const).map((filter) => <button key={filter.key} type="button" className={roomFilter === filter.key ? "is-active" : ""} aria-pressed={roomFilter === filter.key} onClick={() => setRoomFilter(filter.key)}>{filter.label}<span>{filter.count}</span></button>)}</div>}
+        {visibleRoomNames.length === 0 ? <p className="empty-state">No rooms match this filter.</p> : <div className="bedspace-room-list" aria-label={`${currentFloor} rooms`}>{visibleRoomNames.map((roomName) => {
+          const roomOptions = floorBedspaces.filter((option) => option.roomName === roomName);
+          const available = roomOptions.filter((option) => option.status === "AVAILABLE").length;
+          const capacity = roomOptions.filter((option) => option.status !== "RETIRED").length;
+          const selectedInRoom = roomOptions.filter((option) => selectedIds.includes(option.id)).length;
+          return <button className={`bedspace-room-option${displayedRoom === roomName ? " is-active" : ""}`} key={roomName} type="button" aria-pressed={displayedRoom === roomName} onClick={() => setActiveRoom(roomName)}><strong>{roomName}</strong><span>{available === 0 ? "Full" : available === capacity && selectedInRoom === 0 ? `${capacity} available` : `${available} available`}</span></button>;
+        })}</div>}
+      </div>
+      {displayedRoom ? <section className="bedspace-active-room" aria-label={`${currentFloor}, ${displayedRoom} bedspaces`}>
+        <header><div><h3>{displayedRoom}</h3><p>{availableCount} of {activeRoomOptions.filter((option) => option.status !== "RETIRED").length} bedspaces available</p></div>{selectedCount > 0 && <span>{selectedCount} selected</span>}</header>
+        <div className="bedspace-seat-grid">{activeRoomOptions.map((option) => {
+          const isAvailable = option.status === "AVAILABLE";
+          const isSelected = selectedIds.includes(option.id);
+          const stateText = option.status === "HELD" ? "On hold" : option.status === "OCCUPIED" ? "Occupied" : isAvailable ? "Available" : "Unavailable";
+          return <button key={option.id} type="button" className={`bedspace-seat${isSelected ? " is-selected" : ""}${!isAvailable ? " is-unavailable" : ""}`} disabled={!isAvailable} aria-pressed={isSelected} onClick={() => onToggle(option.id)}><strong>BDS {option.letter}</strong><span>{isSelected ? "Selected" : stateText}</span></button>;
+        })}</div>
+      </section> : <p className="empty-state">No rooms match this filter.</p>}
+    </div>;
+  }
+
   function chooseFloor(floorName: string) {
     const floorRooms = options.filter((option) => (option.floorName?.trim() || "Rooms") === floorName);
     setActiveFloor(floorName);
