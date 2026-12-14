@@ -7717,7 +7717,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
     max-height: none;
     flex: 1 1 auto;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(58px, auto);
+    grid-auto-rows: minmax(82px, auto);
     gap: 8px;
     overflow-x: hidden;
     overflow-y: auto;
@@ -7734,9 +7734,24 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
   }
   .apartment-detail-dialog.has-bedspace-selection:has(.bedspace-room-picker.is-step-room) .bedspace-room-option strong,
   .apartment-detail-dialog.has-bedspace-selection:has(.bedspace-room-picker.is-step-room) .bedspace-room-option > span {
+    display: block;
     max-width: 100%;
+    overflow: visible;
     overflow-wrap: anywhere;
     line-height: 1.25;
+    text-overflow: clip;
+    white-space: normal;
+  }
+  .apartment-detail-dialog.has-bedspace-selection:has(.bedspace-room-picker.is-step-room) .bedspace-room-option {
+    display: flex;
+    height: auto;
+    min-height: 82px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 12px;
+    overflow: visible;
   }
   .apartment-detail-dialog.has-bedspace-selection:has(.bedspace-room-picker.is-step-bedspace) .bedspace-active-room {
     min-width: 0;
