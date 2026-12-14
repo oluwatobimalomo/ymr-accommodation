@@ -79,8 +79,10 @@ export function AdminNavigation({ actor }: { actor: Actor }) {
         {navigationGroups.map((group) => {
           const visibleLinks = group.links.filter(canSeeLink);
           if (!visibleLinks.length) return null;
-          return <div className="admin-nav-group" role="group" aria-label={group.label} key={group.label}>
-            <span className="admin-nav-group-label">{group.label}</span>
+          const isNonFinanceRole = actor.roleKeys.includes("accommodation_officer") || actor.roleKeys.includes("accommodation_overseer");
+          const groupLabel = group.label === "Reports & finance" && isNonFinanceRole ? "Reports" : group.label;
+          return <div className="admin-nav-group" role="group" aria-label={groupLabel} key={group.label}>
+            <span className="admin-nav-group-label">{groupLabel}</span>
             {visibleLinks.map(({ href, label, icon }) => {
               const active = href === "/admin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
               return <Link key={href} href={href} aria-current={active ? "page" : undefined}><Icon name={icon} /><span>{label}</span></Link>;

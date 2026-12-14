@@ -4415,6 +4415,7 @@ h2 { font-size: clamp(1.12rem, 1.65vw, 1.45rem); }
   .admin-account-copy { display: none; }
   .admin-main > .stack { gap: 12px; }
   .admin-main .admin-page-heading { align-items: flex-start; flex-direction: column; gap: 9px; }
+  .admin-main > .stack:is(.occupancy-report-page, .payment-report-page, .check-in-report-page) > .admin-page-heading { padding: 16px; }
   .admin-main .admin-page-heading h1 { margin-bottom: 3px; }
   .admin-main .admin-page-heading p { font-size: .9375rem; line-height: 1.45; }
   .admin-main .admin-section-heading { flex-wrap: wrap; }
@@ -5573,7 +5574,7 @@ h2 { font-size: clamp(1.12rem, 1.65vw, 1.45rem); }
 .report-table-card .admin-section-heading p { margin-top: 5px; color: #65736a; }
 
 .admin-main > .stack:is(.occupancy-report-page, .payment-report-page, .check-in-report-page) { gap: 18px; }
-.admin-main > .stack:is(.occupancy-report-page, .payment-report-page, .check-in-report-page) > .admin-page-heading { padding: 4px 0 16px; border-bottom: 1px solid #e0e8e2; }
+.admin-main > .stack:is(.occupancy-report-page, .payment-report-page, .check-in-report-page) > .admin-page-heading { padding: 20px 24px; border-bottom: 1px solid #e0e8e2; }
 .admin-main > .stack:is(.occupancy-report-page, .payment-report-page, .check-in-report-page) > .admin-page-heading h1 { font-size: clamp(1.85rem, 2.5vw, 2.35rem); letter-spacing: -.035em; }
 .admin-main > .stack:is(.occupancy-report-page, .payment-report-page, .check-in-report-page) > .admin-page-heading p { color: #5d6c63; font-size: .92rem; }
 .admin-main :is(.occupancy-report-filters, .payment-report-filters, .check-in-report-filters) { border: 1px solid #dfe8e2; border-radius: 15px; background: linear-gradient(100deg, #f5f8f5, #fff); box-shadow: 0 5px 18px #193d2c07; }
