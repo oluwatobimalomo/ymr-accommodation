@@ -5764,6 +5764,21 @@ html, body, button, input, select, textarea {
   }
 }
 
+@media (max-width: 560px) {
+  .apartment-listing-card .apartment-card-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+  }
+  .apartment-listing-card .apartment-card-bottom .listing-price {
+    flex-wrap: wrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .apartment-listing-card .apartment-card-bottom .price-unit { white-space: normal; }
+  .apartment-listing-card .apartment-card-bottom .btn { justify-self: start; }
+}
+
 /* Reporting pages share a clear header and filter treatment. */
 .admin-page:is(.reports-dashboard, .occupancy-report-page, .check-in-report-page, .payment-report-page) > .admin-page-heading {
   align-items: center;
