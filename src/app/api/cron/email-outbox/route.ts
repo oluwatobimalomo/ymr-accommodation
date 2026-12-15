@@ -31,33 +31,52 @@ export async function GET(request: Request) {
     const orders = orderIds.length ? await db.select({ id: bookingOrders.id, reference: bookingOrders.reference })
       .from(bookingOrders).where(inArray(bookingOrders.id, orderIds)) : [];
     const orderReferences = new Map(orders.map((order) => [order.id, order.reference]));
+    const orderIdsByReference = new Map(orders.map((order) => [order.reference, order.id]));
     const references = [...new Set(expiredPending.map((row) => row.orderId ? orderReferences.get(row.orderId) : row.reference).filter((reference): reference is string => Boolean(reference)))];
     let verifiedPayments = 0;
-    let deferInventoryRelease = false;
-    const graceCutoff = Date.now() - PAYMENT_SETTLEMENT_GRACE_MS;
     for (const reference of references) {
       try {
         const verified = await verifyTransaction(reference);
         if (verified.status === "success") {
           const outcome = await confirmPaymentFromVerifiedResult(verified);
           if (outcome.status === "confirmed" || outcome.status === "already_confirmed") verifiedPayments++;
-        } else if (!["failed", "abandoned", "reversed"].includes(verified.status.toLowerCase())) {
-          if (expiredPending.some((row) => (row.orderId ? orderReferences.get(row.orderId) : row.reference) === reference && row.expiresAt.getTime() < graceCutoff)) deferInventoryRelease = true;
+        } else if (["failed", "abandoned", "reversed"].includes(verified.status.toLowerCase())) {
+          // Inventory sweeps deliberately leave PENDING bookings alone. Only
+          // this provider-verified terminal result permits their holds to go.
+          const orderId = orderIdsByReference.get(reference);
+          await db.transaction(async (tx) => {
+            if (orderId) {
+              await tx.update(bookingOrders).set({ paymentStatus: "FAILED", updatedAt: new Date() }).where(eq(bookingOrders.id, orderId));
+              await tx.update(bookings).set({ paymentStatus: "FAILED", updatedAt: new Date() }).where(eq(bookings.checkoutOrderId, orderId));
+            } else {
+              await tx.update(bookings).set({ paymentStatus: "FAILED", updatedAt: new Date() }).where(and(eq(bookings.reference, reference), eq(bookings.paymentStatus, "PENDING")));
+            }
+          });
+        } else {
+          // Pending/processing is not a terminal payment result: keep this
+          // checkout's inventory unavailable and verify again next run.
+          await extendPendingCheckoutHolds(db, reference, orderIdsByReference.get(reference));
         }
       } catch (error) {
         // A transient verification outage must not cause a possibly paid space
-        // to be released. Retry next run; other maintenance can still proceed.
+        // to be released. Extend this checkout only; other maintenance proceeds.
         console.error(`Could not verify expired Paystack attempt ${reference}; deferring inventory release.`, error);
-        deferInventoryRelease = true;
+        await extendPendingCheckoutHolds(db, reference, orderIdsByReference.get(reference));
       }
     }
-    const inventory = deferInventoryRelease
-      ? { expiredHoldsRemoved: 0, bookingsExpired: 0, staleAllocationsReleased: 0, deferred: true }
-      : await getDb().transaction((tx) => sweepExpiredHolds(tx, { repairStaleClaims: true }));
+    const inventory = await getDb().transaction((tx) => sweepExpiredHolds(tx, { repairStaleClaims: true }));
     const emailOutbox = await processPendingEmails(4);
     return NextResponse.json({ inventory, verifiedPayments, emailOutbox }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Scheduled maintenance job failed:", error);
     return NextResponse.json({ error: "Scheduled maintenance failed." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
+}
+
+async function extendPendingCheckoutHolds(db: ReturnType<typeof getDb>, reference: string, orderId?: string) {
+  const bookingIds = orderId
+    ? (await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.checkoutOrderId, orderId))).map((row) => row.id)
+    : (await db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.reference, reference), eq(bookings.paymentStatus, "PENDING")))).map((row) => row.id);
+  if (!bookingIds.length) return;
+  await db.update(inventoryHolds).set({ expiresAt: new Date(Date.now() + PAYMENT_SETTLEMENT_GRACE_MS) }).where(inArray(inventoryHolds.bookingId, bookingIds));
 }

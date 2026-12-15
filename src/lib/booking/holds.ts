@@ -34,7 +34,7 @@ async function releaseUnpaidBookingInventory(
   if (booking.paymentStatus === "PAID" && booking.accommodationStatus !== "CANCELLED") return false;
 
   const now = new Date();
-  const nextPaymentStatus = cancelPending && (booking.paymentStatus === "PENDING" || booking.paymentStatus === "FAILED")
+  const nextPaymentStatus = cancelPending && booking.paymentStatus === "FAILED"
     ? "CANCELLED"
     : booking.paymentStatus;
   const [updated] = await tx.update(bookings).set({
@@ -91,14 +91,15 @@ async function releaseUnpaidBookingInventory(
 /**
  * Expire checkout reservations and repair orphaned claims. Call from booking
  * transactions, availability reads, and the authenticated periodic cleanup.
- * Paid bookings retain allocations; only unpaid/cancelled bookings without a
- * live checkout hold are released.
+ * Paid bookings retain allocations. A pending Paystack attempt is never
+ * released here: only the payment reconciler may mark a verified failed or
+ * abandoned attempt FAILED before inventory can be returned to sale.
  */
 export async function sweepExpiredHolds(tx: DbOrTx, options: { repairStaleClaims?: boolean } = {}): Promise<HoldSweepResult> {
   const now = new Date();
   const releaseBefore = new Date(now.getTime() - PAYMENT_SETTLEMENT_GRACE_MS);
   const expired = await tx.select().from(inventoryHolds).where(or(
-    and(lt(inventoryHolds.expiresAt, releaseBefore), or(isNull(inventoryHolds.bookingInviteId), isNotNull(inventoryHolds.bookingId))),
+    and(lt(inventoryHolds.expiresAt, now), or(isNull(inventoryHolds.bookingInviteId), isNotNull(inventoryHolds.bookingId))),
     and(lt(inventoryHolds.expiresAt, now), isNotNull(inventoryHolds.bookingInviteId), isNull(inventoryHolds.bookingId)),
   )).limit(250);
   const expiredBookingIds = [...new Set(expired.map((hold) => hold.bookingId).filter((id): id is string => id !== null))];
@@ -107,8 +108,16 @@ export async function sweepExpiredHolds(tx: DbOrTx, options: { repairStaleClaims
 
   if (expiredBookingIds.length) {
     const expiredBookings = await tx.select().from(bookings).where(inArray(bookings.id, expiredBookingIds)).for("update");
+    const pendingIds = expiredBookings.filter((booking) => booking.paymentStatus === "PENDING").map((booking) => booking.id);
+    if (pendingIds.length) {
+      // Keep these claims visible to every availability query while Paystack
+      // may still settle the attempt. The reconciler will extend or release
+      // them only after checking the provider's status.
+      await tx.update(inventoryHolds).set({ expiresAt: new Date(now.getTime() + PAYMENT_SETTLEMENT_GRACE_MS) })
+        .where(inArray(inventoryHolds.bookingId, pendingIds));
+    }
     for (const booking of expiredBookings) {
-      if (await releaseUnpaidBookingInventory(tx, booking, "checkout hold expired", true)) bookingsExpired++;
+      if (booking.paymentStatus !== "PENDING" && await releaseUnpaidBookingInventory(tx, booking, "verified checkout payment failed or was abandoned", true)) bookingsExpired++;
     }
   }
 
@@ -136,6 +145,9 @@ export async function sweepExpiredHolds(tx: DbOrTx, options: { repairStaleClaims
     for (const bookingId of staleBookingIds) {
       const [booking] = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).for("update").limit(1);
       if (!booking || booking.accommodationStatus === "CHECKED_IN" || booking.accommodationStatus === "CHECKED_OUT") continue;
+      // A PENDING booking can only be cleared after the Paystack reconciler
+      // verifies a terminal failure/abandonment and changes its state.
+      if (booking.paymentStatus === "PENDING") continue;
       if (booking.paymentStatus === "PAID" && booking.accommodationStatus !== "CANCELLED") continue;
       const [activeHold] = await tx.select({ id: inventoryHolds.id }).from(inventoryHolds)
         // Preserve the callback grace window for attempts that expired moments
