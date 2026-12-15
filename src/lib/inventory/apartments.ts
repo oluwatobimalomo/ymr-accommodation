@@ -320,30 +320,41 @@ export async function getLodgeApartmentOverview(lodgeId: string): Promise<LodgeA
       .from(bookings).innerJoin(bookingOccupants, eq(bookingOccupants.bookingId, bookings.id))
       .where(and(inArray(bookings.categoryId, categoryIds), eq(bookings.paymentStatus, "PAID"), ne(bookings.accommodationStatus, "CANCELLED"))),
     unitIds.length ? db.select({ unitId: privateUnitAllocations.unitId }).from(privateUnitAllocations)
-      .where(and(inArray(privateUnitAllocations.unitId, unitIds), sql`${privateUnitAllocations.releasedAt} is null`)) : [],
+      .innerJoin(bookings, eq(bookings.id, privateUnitAllocations.bookingId))
+      .where(and(
+        inArray(privateUnitAllocations.unitId, unitIds),
+        sql`${privateUnitAllocations.releasedAt} is null`,
+        eq(bookings.paymentStatus, "PAID"),
+        ne(bookings.accommodationStatus, "CANCELLED"),
+      )) : [],
     unitIds.length ? db.select({ unitId: inventoryHolds.unitId }).from(inventoryHolds)
       .where(and(inArray(inventoryHolds.unitId, unitIds), sql`${inventoryHolds.expiresAt} > now()`)) : [],
     db.select({ categoryId: bookings.categoryId,
-      paidBookings: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false)`.mapWith(Number),
-      receivedMinor: sql<number>`coalesce(sum(${bookings.amountMinor}) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.isComplimentary} = false), 0)`.mapWith(Number),
+      paidBookings: sql<number>`count(*) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.accommodationStatus} <> 'CANCELLED' and ${bookings.isComplimentary} = false)`.mapWith(Number),
+      receivedMinor: sql<number>`coalesce(sum(${bookings.amountMinor}) filter (where ${bookings.paymentStatus} = 'PAID' and ${bookings.accommodationStatus} <> 'CANCELLED' and ${bookings.isComplimentary} = false), 0)`.mapWith(Number),
       refundedMinor: sql<number>`coalesce(sum(${bookings.amountMinor}) filter (where ${bookings.paymentStatus} = 'REFUNDED'), 0)`.mapWith(Number),
     }).from(bookings).where(inArray(bookings.categoryId, categoryIds)).groupBy(bookings.categoryId),
   ]);
   const bedHolds = spaceRows.length ? await db.select({ bedspaceId: inventoryHolds.bedspaceId }).from(inventoryHolds)
     .where(and(inArray(inventoryHolds.bedspaceId, spaceRows.map((space) => space.bedspaceId)), sql`${inventoryHolds.expiresAt} > now()`)) : [];
   const spacesByCategory = new Map<string, Array<{ id: string; roomId: string; status: string }>>();
-  const roomIdsByCategory = new Map<string, Set<string>>();
+  const roomsWithInventoryByCategory = new Map<string, Set<string>>();
   const categoryByUnit = new Map(unitRows.map((unit) => [unit.id, unit.categoryId]));
   const categoryByRoom = new Map<string, string>();
   for (const room of roomRows) {
     const categoryId = categoryByUnit.get(room.unitId);
     if (!categoryId) continue;
     categoryByRoom.set(room.roomId, categoryId);
-    const set = roomIdsByCategory.get(categoryId) ?? new Set<string>(); set.add(room.roomId); roomIdsByCategory.set(categoryId, set);
   }
   for (const space of spaceRows) {
     const categoryId = categoryByRoom.get(space.roomId);
     if (!categoryId) continue;
+    // A room only counts as active shared inventory while it still has at
+    // least one non-retired bedspace. Retired bedspace rows are historical
+    // records and must not inflate the room count in the lodge summary.
+    const roomSet = roomsWithInventoryByCategory.get(categoryId) ?? new Set<string>();
+    roomSet.add(space.roomId);
+    roomsWithInventoryByCategory.set(categoryId, roomSet);
     const list = spacesByCategory.get(categoryId) ?? []; list.push({ id: space.bedspaceId, roomId: space.roomId, status: space.status }); spacesByCategory.set(categoryId, list);
   }
   const assignedBedspaces = new Set(allocations.map((row) => row.bedspaceId).filter((id): id is string => id !== null));
@@ -361,7 +372,7 @@ export async function getLodgeApartmentOverview(lodgeId: string): Promise<LodgeA
       const available = spaces.filter((space) => space.status === "AVAILABLE" && !assignedBedspaces.has(space.id) && !heldBedspaces.has(space.id)).length;
       const roomsLeft = new Set(spaces.filter((space) => space.status === "AVAILABLE" && !assignedBedspaces.has(space.id) && !heldBedspaces.has(space.id)).map((space) => space.roomId)).size;
       return { categoryId: apartment.categoryId, name: apartment.name, mode: apartment.mode, listingStatus: apartment.listingStatus,
-        roomsOrUnits: [...(roomIdsByCategory.get(apartment.categoryId) ?? [])].length, roomsLeft, totalSpaces: spaces.length, available, held, occupied,
+        roomsOrUnits: [...(roomsWithInventoryByCategory.get(apartment.categoryId) ?? [])].length, roomsLeft, totalSpaces: spaces.length, available, held, occupied,
         paidBookings: stats?.paidBookings ?? 0, receivedMinor: stats?.receivedMinor ?? 0, refundedMinor: stats?.refundedMinor ?? 0 };
     }
     const occupied = categoryUnits.filter((unit) => assignedUnits.has(unit.id)).length;
