@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
-import { accommodationCategories, bedspaces, bookingOrders, bookingOccupants, bookings, emailOutbox, inventoryHolds, lodges, paymentTransactions, privateBookingInvites, privateUnitAllocations, rooms, supportTicketMessages, supportTickets } from "@/db/schema";
+import { accommodationCategories, accommodationUnits, bedspaces, bookingOrders, bookingOccupants, bookings, emailOutbox, inventoryHolds, lodges, paymentTransactions, privateBookingInvites, privateUnitAllocations, rooms, supportTicketMessages, supportTickets } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { formatNaira } from "@/lib/format-currency";
 import { formatDateOnly } from "@/lib/format-date";
@@ -319,17 +320,29 @@ export async function enqueueBookingEmails(
 ) {
   const bookingRows = await tx.select({ id: bookings.id, reference: bookings.reference, categoryName: accommodationCategories.name, lodgeId: lodges.id, lodgeName: lodges.name, lodgeAddress: lodges.address, lodgeImages: lodges.images, whatsappGroupUrl: lodges.whatsappGroupUrl, checkInDate: accommodationCategories.checkInDate, checkOutDate: accommodationCategories.checkOutDate, coordinatorName: lodges.contactName, coordinatorPhone: lodges.contactPhone })
     .from(bookings).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId)).where(inArray(bookings.id, input.bookingIds));
-  const occupantRows = await tx.select({ bookingId: bookingOccupants.bookingId, name: bookingOccupants.name, roomName: rooms.name, bedspace: bedspaces.letter })
-    .from(bookingOccupants).leftJoin(bedspaces, eq(bedspaces.id, bookingOccupants.bedspaceId)).leftJoin(rooms, eq(rooms.id, bedspaces.roomId)).where(inArray(bookingOccupants.bookingId, input.bookingIds));
+  const assignedBedspaces = alias(bedspaces, "email_assigned_bedspaces");
+  const assignedRooms = alias(rooms, "email_assigned_rooms");
+  const assignedUnits = alias(accommodationUnits, "email_assigned_units");
+  const assignedCategories = alias(accommodationCategories, "email_assigned_categories");
+  const occupantRows = await tx.select({ bookingId: bookingOccupants.bookingId, name: bookingOccupants.name, roomName: assignedRooms.name, bedspace: assignedBedspaces.letter, unitName: assignedUnits.name, assignedCategoryName: assignedCategories.name })
+    .from(bookingOccupants)
+    .leftJoin(assignedBedspaces, eq(assignedBedspaces.id, bookingOccupants.bedspaceId))
+    .leftJoin(assignedRooms, eq(assignedRooms.id, sql`coalesce(${bookingOccupants.roomId}, ${assignedBedspaces.roomId})`))
+    .leftJoin(assignedUnits, eq(assignedUnits.id, sql`coalesce(${bookingOccupants.unitId}, ${assignedRooms.unitId})`))
+    .leftJoin(assignedCategories, eq(assignedCategories.id, assignedUnits.categoryId))
+    .where(inArray(bookingOccupants.bookingId, input.bookingIds));
   const items = bookingRows.map((row) => ({
     reference: row.reference,
     lodgeId: row.lodgeId,
-    apartmentName: row.categoryName,
+    apartmentName: (() => {
+      const actualCategories = [...new Set(occupantRows.filter((occupant) => occupant.bookingId === row.id).map((occupant) => occupant.assignedCategoryName).filter((name): name is string => Boolean(name)))];
+      return actualCategories.length === 1 ? actualCategories[0]! : row.categoryName;
+    })(),
     lodgeName: row.lodgeName,
     lodgeAddress: row.lodgeAddress,
     lodgeImage: row.lodgeImages[0] ?? null,
     whatsappGroupUrl: row.whatsappGroupUrl,
-    allocationLabels: occupantRows.filter((occupant) => occupant.bookingId === row.id && occupant.bedspace).map((occupant) => `${occupant.roomName ?? "Room"} · BDS ${occupant.bedspace}`),
+    allocationLabels: occupantRows.filter((occupant) => occupant.bookingId === row.id && (occupant.unitName || occupant.roomName)).map((occupant) => [occupant.assignedCategoryName, occupant.unitName, occupant.roomName, occupant.bedspace ? `BDS ${occupant.bedspace}` : null].filter(Boolean).join(" · ")),
     checkIn: formatDateOnly(row.checkInDate),
     checkOut: formatDateOnly(row.checkOutDate),
     coordinatorName: row.coordinatorName ?? "",

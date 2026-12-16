@@ -285,6 +285,7 @@ export async function listApartmentsForLodge(lodgeId: string): Promise<Apartment
 }
 
 export interface LodgeApartmentOverviewRow {
+  unitId: string;
   categoryId: string;
   name: string;
   mode: "PRIVATE" | "SHARED";
@@ -371,14 +372,14 @@ export async function getLodgeApartmentOverview(lodgeId: string): Promise<LodgeA
       const held = spaces.filter((space) => !assignedBedspaces.has(space.id) && heldBedspaces.has(space.id)).length;
       const available = spaces.filter((space) => space.status === "AVAILABLE" && !assignedBedspaces.has(space.id) && !heldBedspaces.has(space.id)).length;
       const roomsLeft = new Set(spaces.filter((space) => space.status === "AVAILABLE" && !assignedBedspaces.has(space.id) && !heldBedspaces.has(space.id)).map((space) => space.roomId)).size;
-      return { categoryId: apartment.categoryId, name: apartment.name, mode: apartment.mode, listingStatus: apartment.listingStatus,
+      return { unitId: apartment.unitId, categoryId: apartment.categoryId, name: apartment.name, mode: apartment.mode, listingStatus: apartment.listingStatus,
         roomsOrUnits: [...(roomsWithInventoryByCategory.get(apartment.categoryId) ?? [])].length, roomsLeft, totalSpaces: spaces.length, available, held, occupied,
         paidBookings: stats?.paidBookings ?? 0, receivedMinor: stats?.receivedMinor ?? 0, refundedMinor: stats?.refundedMinor ?? 0 };
     }
     const occupied = categoryUnits.filter((unit) => assignedUnits.has(unit.id)).length;
     const held = categoryUnits.filter((unit) => !assignedUnits.has(unit.id) && heldUnits.has(unit.id)).length;
     const available = categoryUnits.filter((unit) => !assignedUnits.has(unit.id) && !heldUnits.has(unit.id)).length;
-    return { categoryId: apartment.categoryId, name: apartment.name, mode: apartment.mode, listingStatus: apartment.listingStatus,
+    return { unitId: apartment.unitId, categoryId: apartment.categoryId, name: apartment.name, mode: apartment.mode, listingStatus: apartment.listingStatus,
       roomsOrUnits: categoryUnits.length, roomsLeft: available, totalSpaces: categoryUnits.length, available, held, occupied,
       paidBookings: stats?.paidBookings ?? 0, receivedMinor: stats?.receivedMinor ?? 0, refundedMinor: stats?.refundedMinor ?? 0 };
   });
@@ -782,7 +783,7 @@ export async function addRoomToApartment(actor: Actor, unitId: string, bedspaceC
 }
 
 /** Adds inventory to the category from the lodge summary without editing booking allocations. */
-export async function addInventoryToApartmentCategory(actor: Actor, categoryId: string, count: number) {
+export async function addInventoryToApartmentCategory(actor: Actor, categoryId: string, count: number, templateUnitId: string) {
   authorize(actor, "inventory.write");
   if (!Number.isInteger(count) || count < 1 || count > 50) throw new Error("Add between 1 and 50 rooms or units at a time.");
   const db = getDb();
@@ -792,8 +793,8 @@ export async function addInventoryToApartmentCategory(actor: Actor, categoryId: 
     authorize(actor, "inventory.write", { lodgeId: category.lodgeId });
     const [lodge] = await tx.select({ status: lodges.status }).from(lodges).where(eq(lodges.id, category.lodgeId)).limit(1);
     if (!lodge || lodge.status !== "ACTIVE") throw new Error("Restore the lodge before adding inventory.");
-    const [unit] = await tx.select().from(accommodationUnits).where(and(eq(accommodationUnits.categoryId, categoryId), eq(accommodationUnits.status, "ACTIVE"))).orderBy(accommodationUnits.createdAt).for("update").limit(1);
-    if (!unit) throw new Error("No active apartment inventory was found to use as a template.");
+    const [unit] = await tx.select().from(accommodationUnits).where(and(eq(accommodationUnits.id, templateUnitId), eq(accommodationUnits.categoryId, categoryId), eq(accommodationUnits.status, "ACTIVE"))).for("update").limit(1);
+    if (!unit) throw new Error("The apartment inventory shown in this row is no longer active. Refresh and try again.");
 
     if (category.mode === "SHARED") {
       const existingRooms = await tx.select().from(rooms).where(eq(rooms.unitId, unit.id));

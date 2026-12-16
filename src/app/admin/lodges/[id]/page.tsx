@@ -138,7 +138,7 @@ export default async function LodgeDetailPage({
               <td className="table-cell-nowrap" data-label="Occupied">{item.occupied}</td>
               {canSeeBookings && <td className="table-cell-nowrap" data-label="Paid bookings">{item.paidBookings}</td>}
               {canSeePayments && <td className="table-cell-nowrap" data-label="Paid value">{formatNaira(item.receivedMinor)}{item.refundedMinor > 0 && <small>{formatNaira(item.refundedMinor)} refunded</small>}</td>}
-              {canWrite && <td data-label="Quick add">{lodge.status === "ACTIVE" && item.listingStatus === "ACTIVE" ? <LodgeOverviewInventoryAdd categoryId={item.categoryId} mode={item.mode} /> : <span>Restore listing to add inventory</span>}</td>}
+              {canWrite && <td data-label="Quick add">{lodge.status === "ACTIVE" && item.listingStatus === "ACTIVE" ? <LodgeOverviewInventoryAdd categoryId={item.categoryId} unitId={item.unitId} mode={item.mode} /> : <span>Restore listing to add inventory</span>}</td>}
             </tr>)}</tbody>
           </table></div> : <div className="empty-state"><h3>No apartments yet</h3><p>Add an apartment to see its inventory and payment summary here.</p></div>}
         </section>

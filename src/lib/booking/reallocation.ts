@@ -1,9 +1,11 @@
 import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
-import { accommodationCategories, accommodationUnits, bedspaces, bookingOccupants, bookings, inventoryHolds, keyCustody, lodges, privateUnitAllocations, reallocationHistory, rooms } from "@/db/schema";
+import { accommodationCategories, accommodationUnits, bedspaces, bookingOrders, bookingOccupants, bookings, inventoryHolds, keyCustody, lodges, privateUnitAllocations, reallocationHistory, rooms } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { authorize, type Actor } from "@/lib/authz/authorize";
+import { enqueueBookingEmails } from "@/lib/payments/confirm-payment";
+import { processPendingEmails } from "@/lib/email/outbox";
 
 export interface ReallocationChoice {
   bedspaceId: string;
@@ -66,7 +68,7 @@ export async function allocatePaidUnallocatedOccupant(actor: Actor, bookingId: s
   const cleanReason = reason.trim();
   if (cleanReason.length < 5 || cleanReason.length > 500) throw new Error("Enter an allocation reason between 5 and 500 characters.");
   const db = getDb();
-  return db.transaction(async (tx) => {
+  const shouldDeliverConfirmation = await db.transaction(async (tx) => {
     const [row] = await tx.select({ booking: bookings, occupant: bookingOccupants, category: accommodationCategories, lodge: lodges })
       .from(bookings).innerJoin(bookingOccupants, and(eq(bookingOccupants.bookingId, bookings.id), eq(bookingOccupants.id, occupantId)))
       .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId))
@@ -111,7 +113,35 @@ export async function allocatePaidUnallocatedOccupant(actor: Actor, bookingId: s
     await tx.update(bookings).set({ accommodationStatus: "ALLOCATED", allocationStatus: fullyAllocated ? "FULLY_ALLOCATED" : "PARTIALLY_ALLOCATED", updatedAt: new Date() }).where(eq(bookings.id, bookingId));
     await recordAudit(tx, { actor, action: "booking.allocated_after_payment", entityType: "booking_occupant", entityId: occupantId,
       before: { bedspaceId: null, roomId: null, unitId: null }, after: { ...assignment, destinationLabel }, reason: cleanReason });
+    if (!fullyAllocated) return false;
+
+    if (row.booking.checkoutOrderId) {
+      const [order] = await tx.select().from(bookingOrders).where(eq(bookingOrders.id, row.booking.checkoutOrderId)).for("update").limit(1);
+      if (!order || order.paymentStatus !== "PAID") return false;
+      const orderBookings = await tx.select().from(bookings).where(eq(bookings.checkoutOrderId, order.id));
+      if (!orderBookings.length || !orderBookings.every((item) => item.paymentStatus === "PAID" && item.allocationStatus === "FULLY_ALLOCATED")) return false;
+      await enqueueBookingEmails(tx, {
+        dedupeBase: order.id, reference: order.reference, recipientName: order.bookerName, recipientEmail: order.bookerEmail,
+        bookerName: order.bookerName, amountMinor: order.amountMinor, subtotalMinor: order.subtotalMinor,
+        discountMinor: order.discountMinor, couponCode: order.couponCode ?? undefined,
+        bookingIds: orderBookings.map((item) => item.id),
+        gift: order.giftRecipientName ? { name: order.giftRecipientName, email: order.giftRecipientEmail ?? "" } : undefined,
+        isComplimentary: order.isComplimentary,
+      });
+      return true;
+    }
+
+    await enqueueBookingEmails(tx, {
+      dedupeBase: row.booking.id, reference: row.booking.reference, recipientName: row.booking.bookerName,
+      recipientEmail: row.booking.bookerEmail, bookerName: row.booking.bookerName, amountMinor: row.booking.amountMinor,
+      couponCode: row.booking.couponCode ?? undefined, subtotalMinor: row.booking.amountMinor + row.booking.discountMinor,
+      discountMinor: row.booking.discountMinor, bookingIds: [row.booking.id], isComplimentary: row.booking.isComplimentary,
+    });
+    return true;
   });
+  if (shouldDeliverConfirmation) {
+    try { await processPendingEmails(2); } catch (error) { console.error("Could not send the booking confirmation after allocation:", error); }
+  }
 }
 
 export async function listReallocationHistory(actor: Actor, bookingId: string) {

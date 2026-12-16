@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function LodgeOverviewInventoryAdd({ categoryId, mode }: { categoryId: string; mode: "PRIVATE" | "SHARED" }) {
+export function LodgeOverviewInventoryAdd({ categoryId, unitId, mode }: { categoryId: string; unitId: string; mode: "PRIVATE" | "SHARED" }) {
   const [count, setCount] = useState("1");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -15,7 +15,7 @@ export function LodgeOverviewInventoryAdd({ categoryId, mode }: { categoryId: st
     try {
       const response = await fetch("/api/admin/lodge-apartment-inventory", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ categoryId, count: Number(count) }),
+        body: JSON.stringify({ categoryId, unitId, count: Number(count) }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not add inventory.");
