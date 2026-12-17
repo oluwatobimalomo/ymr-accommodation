@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     const form = await request.formData();
     categoryId = String(form.get("categoryId") ?? "").trim();
     const count = Number(form.get("occupantCount") ?? 0);
-    if (!categoryId || !Number.isInteger(count) || count < 1 || count > 12) throw new Error("Select between 1 and 12 guests.");
+    if (!categoryId || !Number.isInteger(count) || count < 1 || count > 100) throw new Error("Select between 1 and 100 accommodation spaces.");
     const occupants: OccupantInput[] = [];
     for (let index = 0; index < count; index++) {
       const gender = String(form.get(`occupant_gender_${index}`) ?? "");

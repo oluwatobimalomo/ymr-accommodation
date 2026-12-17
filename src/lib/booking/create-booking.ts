@@ -120,7 +120,9 @@ async function createBookingOrderInternal(
   assertNonEmptyName(input.bookerPhone, "Phone number");
   assertNonEmptyName(input.bookerEmail, "Email");
   if (input.items.length === 0) throw new Error("Add at least one apartment to your bag.");
-  if (input.items.reduce((total, item) => total + item.occupants.length, 0) > 12) throw new Error("A single checkout can contain up to 12 accommodation spaces.");
+  const totalSpaces = input.items.reduce((total, item) => total + item.occupants.length, 0);
+  const maxSpacesPerOrder = complimentary ? 100 : 12;
+  if (totalSpaces > maxSpacesPerOrder) throw new Error(`A ${complimentary ? "complimentary reservation" : "single checkout"} can contain up to ${maxSpacesPerOrder} accommodation spaces.`);
   const selectedBedspaceIds = input.items.flatMap((item) => item.occupants.map((occupant) => occupant.bedspaceId).filter((id): id is string => Boolean(id)));
   if (new Set(selectedBedspaceIds).size !== selectedBedspaceIds.length) {
     throw new Error("The same bedspace is selected more than once. Remove the duplicate from your bag and choose another available bedspace.");

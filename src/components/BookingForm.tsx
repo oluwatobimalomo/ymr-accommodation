@@ -33,6 +33,8 @@ interface OccupantDraft {
   roomLabel?: string;
 }
 
+const MAX_COMPLIMENTARY_SPACES = 100;
+
 export function BookingForm({
   categoryId,
   mode,
@@ -170,6 +172,7 @@ export function BookingForm({
     setSelected((prev) => {
       const exists = prev.find((p) => p.bedspaceId === bedspace.id);
       if (exists) return prev.filter((p) => p.bedspaceId !== bedspace.id);
+      if (complimentary && prev.length >= MAX_COMPLIMENTARY_SPACES) return prev;
       return [...prev, { bedspaceId: bedspace.id, roomLabel: roomName }];
     });
   }
@@ -280,6 +283,22 @@ export function BookingForm({
             value={autoCount}
             onChange={(e) => setAutoCount(Math.max(1, Number(e.target.value) || 1))}
           />
+        </div>
+      )}
+
+      {complimentary && mode === "PRIVATE" && (
+        <div className="field complimentary-quantity-control">
+          <label htmlFor="complimentaryQuantity">Number of apartments / units</label>
+          <input
+            id="complimentaryQuantity"
+            type="number"
+            min={1}
+            max={MAX_COMPLIMENTARY_SPACES}
+            value={autoCount}
+            onChange={(event) => setAutoCount(Math.min(MAX_COMPLIMENTARY_SPACES, Math.max(1, Number(event.target.value) || 1)))}
+            required
+          />
+          <small className="field-hint">Each unit will be reserved for a named occupant and included in this booking.</small>
         </div>
       )}
 
