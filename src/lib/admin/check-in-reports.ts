@@ -37,8 +37,10 @@ export async function getCheckInReport(actor: Actor, filters: { event?: string; 
     ...(from ? [gte(accommodationCategories.checkInDate, from)] : []),
     ...(to ? [lte(accommodationCategories.checkInDate, to)] : []),
   ];
-  const eventScope = and(eq(lodges.status, "ACTIVE"), ...(isGlobal ? [] : [inArray(lodges.id, permittedLodges)]));
-  const availableLodgeScope = and(eq(lodges.status, "ACTIVE"), ...(isGlobal ? [] : [inArray(lodges.id, permittedLodges)]), ...(eventId ? [eq(events.id, eventId)] : []));
+  // Archived lodges can still have guests with historical check-in activity.
+  // Keep them available in report filters so staff can investigate those stays.
+  const eventScope = and(...(isGlobal ? [] : [inArray(lodges.id, permittedLodges)]));
+  const availableLodgeScope = and(...(isGlobal ? [] : [inArray(lodges.id, permittedLodges)]), ...(eventId ? [eq(events.id, eventId)] : []));
   const baseConditions = [
     eq(bookings.paymentStatus, "PAID"),
     inArray(bookings.accommodationStatus, checkInStatuses),
@@ -58,7 +60,7 @@ export async function getCheckInReport(actor: Actor, filters: { event?: string; 
   const [eventRows, lodgeRows, summaryRows, totalRows] = await Promise.all([
     db.selectDistinct({ id: events.id, name: events.name }).from(events)
       .innerJoin(lodges, eq(lodges.eventId, events.id)).where(eventScope).orderBy(events.name),
-    db.selectDistinct({ id: lodges.id, name: lodges.name }).from(lodges)
+    db.selectDistinct({ id: lodges.id, name: lodges.name, status: lodges.status }).from(lodges)
       .innerJoin(events, eq(events.id, lodges.eventId)).where(availableLodgeScope).orderBy(lodges.name),
     db.select({
       status: bookings.accommodationStatus,

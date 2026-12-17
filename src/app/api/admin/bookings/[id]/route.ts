@@ -1,11 +1,11 @@
 import { handleAdminAction } from "@/lib/admin-action";
-import { cancelBooking, checkInBooking, checkOutBooking, issueOccupantKey, markBookingRefunded, updateKeyCustody } from "@/lib/booking/admin-queries";
+import { cancelBooking, checkInBooking, checkOutBooking, issueOccupantKey, markBookingRefunded, releaseVerifiedPendingCheckout, updateKeyCustody } from "@/lib/booking/admin-queries";
 import { allocatePaidUnallocatedOccupant, reallocateOccupant } from "@/lib/booking/reallocation";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const requestedReturnTo = new URL(request.url).searchParams.get("returnTo");
-  const returnTo = requestedReturnTo && (requestedReturnTo === "/admin/bookings" || requestedReturnTo.startsWith("/admin/bookings?") || requestedReturnTo === "/admin/operations" || requestedReturnTo.startsWith("/admin/operations?"))
+  const returnTo = requestedReturnTo && (requestedReturnTo === "/admin/bookings" || requestedReturnTo.startsWith("/admin/bookings?") || requestedReturnTo === "/admin/operations" || requestedReturnTo.startsWith("/admin/operations?") || /^\/admin\/lodges\/[a-f0-9-]+$/i.test(requestedReturnTo))
     ? requestedReturnTo
     : `/admin/bookings/${id}`;
   return handleAdminAction(request, returnTo, async (form, actor) => {
@@ -13,6 +13,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (intent === "cancel") {
       await cancelBooking(actor, id, String(form.get("reason") ?? ""));
     }
+    if (intent === "release-verified-hold") await releaseVerifiedPendingCheckout(actor, id, String(form.get("providerNote") ?? ""));
     if (intent === "record-refund") await markBookingRefunded(actor, id);
     if (intent === "check-in") await checkInBooking(actor, id, String(form.get("reason") ?? ""));
     if (intent === "check-out") await checkOutBooking(actor, id);

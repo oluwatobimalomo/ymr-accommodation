@@ -44,6 +44,7 @@ export default async function LodgeDetailPage({
   const sharedApartments = apartments.filter((apartment) => apartment.mode === "SHARED");
   const canWrite = can(actor, "inventory.write", { lodgeId: lodge.id });
   const canSeeBookings = can(actor, "booking.read", { lodgeId: lodge.id });
+  const canCancelBookings = can(actor, "booking.cancel", { lodgeId: lodge.id });
   const canSeePayments = can(actor, "payment.read", { lodgeId: lodge.id });
   const totalRoomsOrUnits = apartmentOverview.reduce((sum, item) => sum + item.roomsOrUnits, 0);
   const totalSpaces = apartmentOverview.reduce((sum, item) => sum + item.totalSpaces, 0);
@@ -134,7 +135,7 @@ export default async function LodgeDetailPage({
               <td className="table-cell-nowrap" data-label="Rooms / units">{item.roomsOrUnits}</td>
               <td className="table-cell-nowrap" data-label="Rooms with space">{item.roomsLeft}</td>
               <td className="table-cell-nowrap" data-label="Spaces available">{item.available} {item.mode === "SHARED" ? "bedspaces" : "units"}</td>
-              <td className="table-cell-nowrap" data-label="On hold">{item.held}</td>
+              <td className="table-cell-nowrap" data-label="On hold">{item.held}{canCancelBookings && item.heldCheckouts.length > 0 && <details className="lodge-held-checkouts"><summary>Review checkouts</summary><div className="stack">{item.heldCheckouts.map((hold) => <article className="lodge-held-checkout" key={hold.bookingId}><div><Link href={`/admin/bookings/${hold.bookingId}`}>{hold.reference}</Link><small>{hold.paymentStatus} · {hold.spaces} {hold.spaces === 1 ? "space" : "spaces"} · {formatNaira(hold.amountMinor)}</small></div>{hold.paymentStatus === "PENDING" ? <form method="post" action={`/api/admin/bookings/${hold.bookingId}?returnTo=${encodeURIComponent(`/admin/lodges/${lodge.id}`)}`}><input type="hidden" name="intent" value="release-verified-hold"/><label className="field"><span>Verified Paystack result</span><input name="providerNote" required minLength={5} maxLength={160} placeholder="e.g. Abandoned in Paystack"/></label><ConfirmSubmitButton className="btn secondary" confirmation={`Release ${hold.spaces} held ${hold.spaces === 1 ? "space" : "spaces"} for ${hold.reference}? Confirm that Paystack shows this checkout as failed, abandoned, or cancelled. This will cancel the pending ticket and make the space bookable again.`}>Release verified hold</ConfirmSubmitButton></form> : <small>Only pending checkouts can be released here.</small>}</article>)}</div></details>}</td>
               <td className="table-cell-nowrap" data-label="Occupied">{item.occupied}</td>
               {canSeeBookings && <td className="table-cell-nowrap" data-label="Paid bookings">{item.paidBookings}</td>}
               {canSeePayments && <td className="table-cell-nowrap" data-label="Paid value">{formatNaira(item.receivedMinor)}{item.refundedMinor > 0 && <small>{formatNaira(item.refundedMinor)} refunded</small>}</td>}

@@ -20,6 +20,7 @@ const successNoticeByIntent: Record<string, string> = {
   pricing: "pricing-saved",
   capacity: "capacity-saved",
   cancel: "booking-cancelled",
+  "release-verified-hold": "hold-released",
   "record-refund": "refund-recorded",
   "check-in": "guest-checked-in",
   "check-out": "guest-checked-out",

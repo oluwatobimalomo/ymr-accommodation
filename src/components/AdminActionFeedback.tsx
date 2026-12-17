@@ -18,6 +18,7 @@ const successMessages: Record<string, string> = {
   "pricing-saved": "Pricing saved.",
   "capacity-saved": "Capacity saved.",
   "booking-cancelled": "Booking cancelled.",
+  "hold-released": "Verified checkout cancelled and inventory released.",
   "refund-recorded": "Refund recorded and customer email queued.",
   "guest-checked-in": "Guest checked in.",
   "guest-checked-out": "Guest checked out.",

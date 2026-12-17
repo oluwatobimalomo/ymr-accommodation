@@ -7793,3 +7793,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
   .bedspace-room-picker.is-compact .bedspace-room-list { max-height: 104px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
   .bedspace-room-picker.is-compact .bedspace-active-room { min-height: 0; flex: 1 1 auto; }
 }
+.lodge-held-checkouts { margin-top: 6px; min-width: 240px; }
+.lodge-held-checkouts > summary { color: #a34a0a; font-size: .78rem; font-weight: 700; cursor: pointer; }
+.lodge-held-checkouts[open] > summary { margin-bottom: 8px; }
+.lodge-held-checkouts > .stack { gap: 8px; white-space: normal; }
+.lodge-held-checkout { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--color-border-subtle); border-radius: 10px; background: #fff; }
+.lodge-held-checkout > div:first-child { display: grid; gap: 3px; }
+.lodge-held-checkout small { color: var(--color-muted); font-size: .74rem; }
+.lodge-held-checkout form { display: grid; gap: 7px; }
+.lodge-held-checkout .field { display: grid; gap: 4px; font-size: .74rem; }
+.lodge-held-checkout input { min-height: 36px; min-width: 0; padding: 6px 8px; border: 1px solid var(--color-border-subtle); border-radius: 8px; }
+.lodge-held-checkout .btn { width: fit-content; min-height: 36px; padding: 6px 10px; font-size: .75rem; }

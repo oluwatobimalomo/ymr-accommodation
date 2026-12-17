@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, ilike, inArray, isNull, lte, ne, or, sql, sum } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, ilike, inArray, isNull, lte, ne, or, sql, sum } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { accommodationCategories, bookingOccupants, bookingOrders, bookings, emailOutbox, inventoryHolds, keyCustody, lodges, paymentTransactions, privateUnitAllocations } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
@@ -231,6 +231,60 @@ export async function cancelBooking(actor: Actor, bookingId: string, reason?: st
       before,
       after,
       reason: reason ?? (before.paymentStatus === "PAID" ? "paid booking accommodation cancelled; refund remains separate" : undefined),
+    });
+  });
+}
+
+/** Release a pending checkout hold only after an administrator has verified the provider status. */
+export async function releaseVerifiedPendingCheckout(actor: Actor, bookingId: string, providerNote: string) {
+  const note = providerNote.trim();
+  if (note.length < 5) throw new Error("Enter the Paystack result you verified before releasing this hold.");
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select({ booking: bookings, lodgeId: accommodationCategories.lodgeId })
+      .from(bookings).innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))
+      .where(eq(bookings.id, bookingId)).for("update").limit(1);
+    if (!row) throw new Error("That pending checkout could not be found.");
+    authorize(actor, "booking.cancel", { lodgeId: row.lodgeId });
+    const { booking } = row;
+    if (booking.paymentStatus !== "PENDING") throw new Error("Only a pending checkout can be released here. Review its current payment status first.");
+    if (booking.accommodationStatus === "CHECKED_IN" || booking.accommodationStatus === "CHECKED_OUT") throw new Error("A booking with completed guest operations cannot be released here.");
+    const [successfulTransaction] = await tx.select({ id: paymentTransactions.id }).from(paymentTransactions)
+      .where(and(eq(paymentTransactions.bookingId, bookingId), eq(paymentTransactions.status, "SUCCESS"))).limit(1);
+    if (successfulTransaction) throw new Error("A successful payment record exists. Resolve the payment before releasing this hold.");
+    const activeHolds = await tx.select({ id: inventoryHolds.id }).from(inventoryHolds)
+      .where(and(eq(inventoryHolds.bookingId, bookingId), gt(inventoryHolds.expiresAt, new Date())));
+    if (!activeHolds.length) throw new Error("This checkout no longer has an active hold.");
+
+    const now = new Date();
+    const [after] = await tx.update(bookings).set({
+      paymentStatus: "CANCELLED",
+      accommodationStatus: "CANCELLED",
+      allocationStatus: "NOT_ALLOCATED",
+      updatedAt: now,
+    }).where(and(eq(bookings.id, bookingId), eq(bookings.paymentStatus, "PENDING"))).returning();
+    if (!after) throw new Error("The checkout changed while you were reviewing it. Refresh and check its latest status.");
+    const releasedUnits = await tx.update(privateUnitAllocations)
+      .set({ releasedAt: now, releaseReason: `Paystack verified: ${note}` })
+      .where(and(eq(privateUnitAllocations.bookingId, bookingId), isNull(privateUnitAllocations.releasedAt)))
+      .returning({ unitId: privateUnitAllocations.unitId });
+    await tx.update(bookingOccupants).set({ bedspaceId: null, roomId: null, unitId: null }).where(eq(bookingOccupants.bookingId, bookingId));
+    await tx.delete(inventoryHolds).where(eq(inventoryHolds.bookingId, bookingId));
+    if (booking.checkoutOrderId) {
+      const [activeSibling] = await tx.select({ id: bookings.id }).from(bookings)
+        .where(and(eq(bookings.checkoutOrderId, booking.checkoutOrderId), inArray(bookings.paymentStatus, ["PENDING", "PAID"]))).limit(1);
+      if (!activeSibling) await tx.update(bookingOrders).set({ paymentStatus: "CANCELLED", updatedAt: now })
+        .where(and(eq(bookingOrders.id, booking.checkoutOrderId), eq(bookingOrders.paymentStatus, "PENDING")));
+    }
+    if (releasedUnits.length) await recordAudit(tx, {
+      actor, action: "inventory.private_unit_released", entityType: "booking", entityId: bookingId,
+      before: { unitIds: releasedUnits.map((item) => item.unitId) }, after: { released: true }, reason: `Paystack verified: ${note}`,
+    });
+    await recordAudit(tx, {
+      actor, action: "booking.pending_checkout_hold_released", entityType: "booking", entityId: bookingId,
+      before: { paymentStatus: booking.paymentStatus, accommodationStatus: booking.accommodationStatus, activeHoldCount: activeHolds.length },
+      after: { paymentStatus: after.paymentStatus, accommodationStatus: after.accommodationStatus, releasedHoldCount: activeHolds.length },
+      reason: `Administrator verified Paystack outcome: ${note}`,
     });
   });
 }
