@@ -21,12 +21,12 @@ export default async function LodgeDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; q?: string; sort?: string }>;
+  searchParams: Promise<{ error?: string; q?: string; sort?: string; holdsReleased?: string; holdsSkipped?: string }>;
 }) {
   const actor = await requireActor();
   if (!can(actor, "inventory.read") && !actor.scopedPermissions.has("inventory.read")) notFound();
   const { id } = await params;
-  const { error, q, sort } = await searchParams;
+  const { error, q, sort, holdsReleased, holdsSkipped } = await searchParams;
   const lodge = await getLodge(id);
   if (!lodge) notFound();
   if (!can(actor, "inventory.read", { lodgeId: lodge.id })) notFound();
@@ -94,6 +94,7 @@ export default async function LodgeDetailPage({
         <Link href="/admin/lodges">&larr; All lodges</Link>
       </p>
       <ErrorBanner error={error} />
+      {holdsReleased !== undefined && <p className="lodge-hold-release-result" role="status">Released {Number(holdsReleased) || 0} verified checkout {holdsReleased === "1" ? "hold" : "holds"}.{Number(holdsSkipped) > 0 ? ` ${holdsSkipped} skipped because their status changed or a successful payment was recorded.` : ""}</p>}
       <section className="card lodge-overview stack">
         <div className="admin-page-heading">
           <div className="lodge-overview-copy"><span className="eyebrow">{lodge.status === "ACTIVE" ? "Active property" : "Archived property"} · {lodge.privateBookingOnly ? "Private booking" : "Public booking"}</span><h2>{lodge.name}</h2><p><strong>Address:</strong> {lodge.address || "Not provided"}</p><p><strong>Distance to Old Auditorium:</strong> {lodge.proximityKm ? `${lodge.proximityKm} km` : "Not provided"}</p></div>
@@ -125,6 +126,11 @@ export default async function LodgeDetailPage({
           <article className="card"><span>Occupied</span><strong>{totalOccupied}</strong><small>Paid, allocated spaces</small></article>
           {canSeePayments && <article className="card"><span>Paid booking value</span><strong>{formatNaira(totalReceived)}</strong><small>{formatNaira(totalRefunded)} refunded</small></article>}
         </section>
+        {canCancelBookings && totalHeld > 0 && <form method="post" action={`/api/admin/lodges/${lodge.id}/hold-release`} className="card lodge-bulk-hold-release">
+          <div><strong>Release verified checkout holds</strong><p>Release every active pending hold for this lodge. Check Paystack first; successful payments are protected automatically.</p></div>
+          <label className="field"><span>Paystack verification note</span><input name="providerNote" required minLength={5} maxLength={160} defaultValue="Verified failed or abandoned in Paystack by admin" /></label>
+          <ConfirmSubmitButton className="btn danger-quiet" confirmation={`Release all active pending checkout holds for ${lodge.name} (currently showing ${totalHeld} held spaces)? Only do this after verifying each checkout is failed, abandoned, or cancelled in Paystack. Successful payment records will not be released.`}>Release all verified holds</ConfirmSubmitButton>
+        </form>}
         <section className="card data-table-card" aria-label="Apartment inventory and payment summary">
           <div className="data-table-heading"><div><h3>Apartment summary</h3><span>{apartmentOverview.length} apartments · {canSeeBookings ? `${totalPaidBookings} paid bookings` : "Bookings hidden"}</span></div></div>
           {apartmentOverview.length ? <div className="data-table-wrap"><table className="data-table">

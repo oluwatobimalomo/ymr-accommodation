@@ -7804,3 +7804,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
 .lodge-held-checkout .field { display: grid; gap: 4px; font-size: .74rem; }
 .lodge-held-checkout input { min-height: 36px; min-width: 0; padding: 6px 8px; border: 1px solid var(--color-border-subtle); border-radius: 8px; }
 .lodge-held-checkout .btn { width: fit-content; min-height: 36px; padding: 6px 10px; font-size: .75rem; }
+.lodge-bulk-hold-release { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(240px, 360px) auto; align-items: end; gap: 16px; }
+.lodge-bulk-hold-release p { margin: 5px 0 0; color: var(--color-muted); font-size: .9rem; }
+.lodge-bulk-hold-release .field { margin: 0; }
+.lodge-bulk-hold-release .btn { min-height: 44px; white-space: nowrap; }
+.lodge-hold-release-result { padding: 12px 16px; border: 1px solid #b9dbc7; border-radius: 12px; background: #f0f8f3; color: #205c3b; }
+@media (max-width: 760px) {
+  .lodge-bulk-hold-release { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .lodge-bulk-hold-release .btn { width: 100%; white-space: normal; }
+}

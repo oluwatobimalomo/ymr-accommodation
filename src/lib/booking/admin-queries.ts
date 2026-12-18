@@ -289,6 +289,35 @@ export async function releaseVerifiedPendingCheckout(actor: Actor, bookingId: st
   });
 }
 
+/** Release every active pending checkout hold for one lodge after an administrator has verified Paystack. */
+export async function releaseVerifiedPendingCheckoutHoldsForLodge(actor: Actor, lodgeId: string, providerNote: string) {
+  const note = providerNote.trim();
+  if (note.length < 5) throw new Error("Enter the Paystack result you verified before releasing these holds.");
+  authorize(actor, "booking.cancel", { lodgeId });
+  const db = getDb();
+  const candidates = await db.selectDistinct({ bookingId: bookings.id })
+    .from(inventoryHolds)
+    .innerJoin(bookings, eq(bookings.id, inventoryHolds.bookingId))
+    .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))
+    .where(and(
+      eq(accommodationCategories.lodgeId, lodgeId),
+      eq(bookings.paymentStatus, "PENDING"),
+      gt(inventoryHolds.expiresAt, new Date()),
+    ));
+
+  let released = 0;
+  const skipped: Array<{ bookingId: string; reason: string }> = [];
+  for (const { bookingId } of candidates) {
+    try {
+      await releaseVerifiedPendingCheckout(actor, bookingId, note);
+      released++;
+    } catch (error) {
+      skipped.push({ bookingId, reason: error instanceof Error ? error.message : "Could not release this checkout." });
+    }
+  }
+  return { released, skipped };
+}
+
 /** Record a manually completed Paystack refund and queue the customer email. */
 export async function markBookingRefunded(actor: Actor, bookingId: string) {
   const db = getDb();
