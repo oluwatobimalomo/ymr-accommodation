@@ -43,7 +43,7 @@ export default function TermsPage() {
           </section>
           <section id="refund-policy" className="legal-section card">
             <span className="legal-number">05</span><div><h2>Accommodation refunds</h2>
-            <p>Refund eligibility depends on when the request is made. Requests made on or before 25 December 2026 are eligible for a full refund; requests from 26–30 December receive 50% of the accommodation amount paid; requests from 31 December onward are not refundable under the YMR 2026 refund schedule.</p>
+            <p>Refund eligibility depends on when the request is made. Requests made on or before 20th December 2026 are eligible for a full refund; requests from 21st–30th December 2026 (during the retreat) receive 50% or less, depending on when the refund request is made; requests from 31st December 2026 (post YMR) are not refundable under the YMR 2026 refund schedule.</p>
             <Link className="legal-action" href="/refund-policy">Read the full refund policy <span aria-hidden="true">→</span></Link></div>
           </section>
         </div>

@@ -16,7 +16,7 @@ export default function RefundPolicyPage() {
       <header className="legal-hero">
         <span className="eyebrow">YMR Accommodation · Guest information</span>
         <h1>Refund Policy</h1>
-        <p>Young Ministers Retreat (YMR) 2026 · 26–30 December 2026</p>
+        <p>Young Ministers Retreat (YMR) 2026 · 21st–30th December 2026 (during the retreat)</p>
         <p>We understand that plans can change. This policy explains how refunds for YMR 2026 accommodation payments are handled.</p>
       </header>
 
@@ -25,9 +25,9 @@ export default function RefundPolicyPage() {
           <span className="legal-number">01</span><div><h2>Refund schedule</h2>
             <div className="refund-schedule" role="table" aria-label="Refund schedule">
               <div className="refund-schedule-row refund-schedule-heading" role="row"><strong role="columnheader">When the refund is requested</strong><strong role="columnheader">Refund</strong></div>
-              <div className="refund-schedule-row" role="row"><span role="cell">On or before 25 December 2026</span><strong role="cell">Full refund</strong></div>
-              <div className="refund-schedule-row" role="row"><span role="cell">26–30 December 2026 (during the retreat)</span><strong role="cell">50% of the accommodation amount paid</strong></div>
-              <div className="refund-schedule-row" role="row"><span role="cell">From 31 December 2026</span><strong role="cell">No refund</strong></div>
+              <div className="refund-schedule-row" role="row"><span role="cell">On or before 20th December 2026</span><strong role="cell">Full refund</strong></div>
+              <div className="refund-schedule-row" role="row"><span role="cell">21st–30th December 2026 (during the retreat)</span><strong role="cell">50% or less, depending on when refund request is made</strong></div>
+              <div className="refund-schedule-row" role="row"><span role="cell">From 31st December 2026 (post YMR)</span><strong role="cell">No refund</strong></div>
             </div>
           </div>
         </section>
