@@ -76,11 +76,11 @@ export async function getLodgeBySlug(slug: string) {
   return row && row.status === "ACTIVE" ? row : null;
 }
 
-export async function listActiveCategoriesForLodge(lodgeId: string) {
+export async function listActiveCategoriesForLodge(lodgeId: string, options: { sweepHolds?: boolean } = {}) {
   const db = getDb();
   // Clear expired checkout claims before reporting availability so a sold-out
   // card can recover even when no new checkout request has reached the hold path.
-  await db.transaction((tx) => sweepExpiredHolds(tx));
+  if (options.sweepHolds !== false) await db.transaction((tx) => sweepExpiredHolds(tx));
   const categoryRows = await db
     .select()
     .from(accommodationCategories)

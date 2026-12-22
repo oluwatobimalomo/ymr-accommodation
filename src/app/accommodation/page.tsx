@@ -1,76 +1,76 @@
 import Link from "next/link";
-import { LodgeImagePreview } from "@/components/LodgeImagePreview";
+import { ApartmentBrowser, type ApartmentListing } from "@/components/ApartmentBrowser";
 import { AutoSubmitSelect } from "@/components/AutoSubmitSelect";
-import { listActiveLodges } from "@/lib/booking/queries";
-import { formatNaira } from "@/lib/format-currency";
 import { SavedBagNotice } from "@/components/SavedBagNotice";
 import { ComingSoon } from "@/components/ComingSoon";
+import { listActiveCategoriesForLodge, listActiveLodges } from "@/lib/booking/queries";
+import { getDb } from "@/db/client";
+import { sweepExpiredHolds } from "@/lib/booking/holds";
 import { isPublicBookingEnabled } from "@/lib/public-booking";
-import { BusFront, UsersRound } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Accommodation" };
 
 export default async function AccommodationPage({ searchParams }: { searchParams: Promise<{ q?: string; sort?: string }> }) {
   if (!isPublicBookingEnabled()) return <ComingSoon />;
-  const [{ q, sort }, allLodges] = await Promise.all([searchParams, listActiveLodges()]);
+  const [{ q, sort }, lodges] = await Promise.all([searchParams, listActiveLodges()]);
+
+  // Sweep once for the whole directory, then read each public lodge's live
+  // inventory without repeating the same cleanup transaction for every lodge.
+  if (lodges.length) await getDb().transaction((tx) => sweepExpiredHolds(tx));
+  const listingsByLodge = await Promise.all(lodges.map(async (lodge) => ({
+    lodge,
+    apartments: await listActiveCategoriesForLodge(lodge.id, { sweepHolds: false }),
+  })));
+  const allApartments: ApartmentListing[] = listingsByLodge.flatMap(({ lodge, apartments }) => apartments
+    .filter((apartment) => apartment.availableStock > 0)
+    .map((apartment) => ({
+      ...apartment,
+      lodgeName: lodge.name,
+      lodgeSlug: lodge.slug,
+      lodgeAddress: lodge.address,
+      proximityKm: lodge.proximityKm,
+      lodgeHasFreeShuttle: lodge.hasFreeShuttle,
+      lodgeFamilyGroupFriendly: lodge.familyGroupFriendly,
+    })));
+
   const query = q?.trim().toLocaleLowerCase() ?? "";
-  const lodges = allLodges
-    .filter((lodge) => !query || `${lodge.name} ${lodge.description} ${lodge.address}`.toLocaleLowerCase().includes(query))
+  const apartments = allApartments
+    .filter((apartment) => !query || `${apartment.name} ${apartment.lodgeName} ${apartment.lodgeAddress ?? ""}`.toLocaleLowerCase().includes(query))
     .sort((a, b) => {
-      if (sort === "price-asc" || sort === "price-desc") {
-        if (a.minimumPriceMinor === null) return b.minimumPriceMinor === null ? a.name.localeCompare(b.name) : 1;
-        if (b.minimumPriceMinor === null) return -1;
-        return (sort === "price-asc" ? 1 : -1) * (a.minimumPriceMinor - b.minimumPriceMinor) || a.name.localeCompare(b.name);
-      }
+      if (sort === "price-asc") return a.defaultPriceMinor - b.defaultPriceMinor || a.name.localeCompare(b.name);
+      if (sort === "price-desc") return b.defaultPriceMinor - a.defaultPriceMinor || a.name.localeCompare(b.name);
       if (sort === "distance") return Number(a.proximityKm ?? Number.POSITIVE_INFINITY) - Number(b.proximityKm ?? Number.POSITIVE_INFINITY) || a.name.localeCompare(b.name);
-      if (sort === "name-desc") return b.name.localeCompare(a.name);
-      return a.name.localeCompare(b.name);
+      if (sort === "name-desc") return b.name.localeCompare(a.name) || String(a.lodgeName).localeCompare(String(b.lodgeName));
+      return a.name.localeCompare(b.name) || String(a.lodgeName).localeCompare(String(b.lodgeName));
     });
+
   return (
     <div className="stack guest-experience-page guest-accommodation-page">
       <div className="page-intro guest-editorial-intro">
         <span className="eyebrow">Young Ministers Retreat · 2026</span>
         <h1>Find your place to stay.</h1>
-        <p>Explore lodges near the Old Auditorium and choose the apartment that suits you.</p>
-        <span className="guest-result-count">{lodges.length} {lodges.length === 1 ? "place" : "places"} to explore</span>
+        <p>Browse apartments with spaces available and choose the option that suits you.</p>
+        <span className="guest-result-count">{apartments.length} available {apartments.length === 1 ? "apartment" : "apartments"}</span>
       </div>
       <SavedBagNotice />
-      {allLodges.length > 0 && (
+      {allApartments.length > 0 && (
         <form method="get" className="directory-tools editorial-directory-tools" role="search">
-          <div className="directory-search-group"><label className="directory-search"><span className="sr-only">Search accommodations</span><input name="q" type="search" defaultValue={q} placeholder="Lodge or location" /></label><button className="btn secondary" type="submit">Search</button></div>
+          <div className="directory-search-group"><label className="directory-search"><span className="sr-only">Search apartments or lodges</span><input name="q" type="search" defaultValue={q} placeholder="Apartment, lodge, or location" /></label><button className="btn secondary" type="submit">Search</button></div>
           <label className="directory-sort"><span>Sort by</span><AutoSubmitSelect name="sort" defaultValue={sort ?? "name-asc"} options={[
             { value: "name-asc", label: "Name: A to Z" }, { value: "name-desc", label: "Name: Z to A" }, { value: "price-asc", label: "Price: lowest first" }, { value: "price-desc", label: "Price: highest first" }, { value: "distance", label: "Distance: nearest first" },
           ]} /></label>
         </form>
       )}
-      {allLodges.length === 0 ? (
-        <p>Accommodation options will appear here once booking opens.</p>
-      ) : lodges.length === 0 ? (
-        <div className="apartment-filter-empty"><strong>No lodges match “{q}”.</strong><span>Try another name or location.</span><Link className="btn secondary" href="/accommodation">Clear search</Link></div>
+      {allApartments.length === 0 ? (
+        <div className="apartment-filter-empty"><strong>No apartments have spaces available right now.</strong><span>Please check again later.</span></div>
+      ) : apartments.length === 0 ? (
+        <div className="apartment-filter-empty"><strong>No apartments match “{q}”.</strong><span>Try another name or location.</span><Link className="btn secondary" href="/accommodation">Clear search</Link></div>
       ) : (
-        <div className="grid accommodation-listing-grid lodge-grid">
-          {lodges.map((lodge) => (
-            <Link key={lodge.id} href={`/accommodation/${lodge.slug}`} className="listing-card guest-lodge-card">
-              <LodgeImagePreview lodgeId={lodge.id} images={lodge.imageRefs} alt={lodge.name} />
-              {(lodge.hasFreeShuttle || lodge.familyGroupFriendly) && <div className="lodge-card-badges">
-                {lodge.hasFreeShuttle && <span className="lodge-shuttle-badge"><BusFront size={16} aria-hidden="true" />Free Shuttle</span>}
-                {lodge.familyGroupFriendly && <span className="lodge-family-badge"><UsersRound size={16} aria-hidden="true" />Families &amp; Groups</span>}
-              </div>}
-              <div className="listing-body">
-                <h3>{lodge.name}</h3>
-                <p className="listing-meta">{lodge.description || lodge.address || "See available rooms"}</p>
-                <div className="lodge-comparison-meta" aria-label="Lodge details">
-                  {lodge.proximityKm !== null && lodge.proximityKm !== undefined && <span>{Number(lodge.proximityKm).toFixed(2)} km from Old Auditorium</span>}
-                  {lodge.privateTypes > 0 && lodge.sharedTypes > 0 && <span>Private and Shared Available</span>}
-                  {lodge.privateTypes > 0 && lodge.sharedTypes === 0 && <span>Private Apartments Only</span>}
-                  {lodge.sharedTypes > 0 && lodge.privateTypes === 0 && <span>Shared Apartments Only</span>}
-                </div>
-                {lodge.minimumPriceMinor !== null && <p className="listing-price">From {formatNaira(lodge.minimumPriceMinor)} <span className="price-unit">per {lodge.minimumPricingModel === "PER_PERSON" ? "guest" : "apartment"} for the stay · lowest listed rate</span></p>}
-              </div>
-            </Link>
-          ))}
-        </div>
+        <section className="stack apartment-sections">
+          <h2>Available Apartments</h2>
+          <ApartmentBrowser apartments={apartments} />
+        </section>
       )}
     </div>
   );

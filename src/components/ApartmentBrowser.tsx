@@ -6,6 +6,7 @@ import { Badge } from "@/components/Badge";
 import { ImageCarousel } from "@/components/ImageCarousel";
 import { formatNaira } from "@/lib/format-currency";
 import { formatStayRange } from "@/lib/format-date";
+import { BusFront, UsersRound } from "lucide-react";
 
 export interface ApartmentListing {
   id: string;
@@ -29,6 +30,12 @@ export interface ApartmentListing {
   totalStock: number;
   minOrderQuantity: number;
   maxOrderQuantity: number | null;
+  lodgeName?: string;
+  lodgeSlug?: string;
+  lodgeAddress?: string | null;
+  proximityKm?: number | string | null;
+  lodgeHasFreeShuttle?: boolean;
+  lodgeFamilyGroupFriendly?: boolean;
 }
 
 interface CartItem { categoryId: string; name: string; priceMinor: number; pricingModel: string; mode: "PRIVATE" | "SHARED"; customerSelectsBedspace?: boolean; quantity: number; availableStock?: number; maxOrderQuantity?: number | null; bedspaceIds?: string[]; bedspaceLabels?: Array<{ letter: string; roomName: string; floorName?: string | null }>; lodgeName?: string; lodgeSlug?: string; stay?: string; }
@@ -36,7 +43,7 @@ interface Guest { name: string; gender: "" | "MALE" | "FEMALE"; }
 type ApartmentFilter = "ALL" | "PRIVATE" | "SHARED" | "AVAILABLE";
 const BAG_KEY = "ymr-accommodation-bag-v1";
 
-export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodgeAccess }: { apartments: ApartmentListing[]; lodgeName: string; lodgeSlug: string; privateLodgeAccess?: { token: string; email: string } }) {
+export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodgeAccess }: { apartments: ApartmentListing[]; lodgeName?: string; lodgeSlug?: string; privateLodgeAccess?: { token: string; email: string } }) {
   const searchParams = useSearchParams();
   const shouldOpenBag = searchParams.has("openBag");
   const [liveApartments, setLiveApartments] = useState(apartments);
@@ -125,8 +132,8 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodg
     if (apartmentFilter === "AVAILABLE") return apartment.availableStock > 0;
     return true;
   });
-  const sameNameCount = (apartment: ApartmentListing) => liveApartments.filter((item) => item.mode === apartment.mode && item.name.trim().toLocaleLowerCase() === apartment.name.trim().toLocaleLowerCase()).length;
-  const sameNamePosition = (apartment: ApartmentListing) => liveApartments.filter((item) => item.mode === apartment.mode && item.name.trim().toLocaleLowerCase() === apartment.name.trim().toLocaleLowerCase()).findIndex((item) => item.id === apartment.id) + 1;
+  const sameNameCount = (apartment: ApartmentListing) => liveApartments.filter((item) => item.mode === apartment.mode && item.lodgeName === apartment.lodgeName && item.name.trim().toLocaleLowerCase() === apartment.name.trim().toLocaleLowerCase()).length;
+  const sameNamePosition = (apartment: ApartmentListing) => liveApartments.filter((item) => item.mode === apartment.mode && item.lodgeName === apartment.lodgeName && item.name.trim().toLocaleLowerCase() === apartment.name.trim().toLocaleLowerCase()).findIndex((item) => item.id === apartment.id) + 1;
 
   useEffect(() => {
     try {
@@ -214,7 +221,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodg
       return [...current, {
       categoryId: apartment.id, name: apartment.name, priceMinor: apartment.defaultPriceMinor,
       pricingModel: apartment.pricingModel, mode: apartment.mode, customerSelectsBedspace: apartment.customerSelectsBedspace, quantity: apartment.mode === "SHARED" ? bedspaceIds.length || 1 : 1, availableStock: apartment.availableStock, maxOrderQuantity: apartment.maxOrderQuantity,
-      lodgeName, lodgeSlug, stay: formatStayRange(apartment.checkInDate, apartment.checkOutDate) ?? undefined,
+      lodgeName: apartment.lodgeName ?? lodgeName, lodgeSlug: apartment.lodgeSlug ?? lodgeSlug, stay: formatStayRange(apartment.checkInDate, apartment.checkOutDate) ?? undefined,
       ...(bedspaceIds.length ? { bedspaceIds, bedspaceLabels: selectedBedspaces } : {}),
     }];
     });
@@ -293,6 +300,12 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodg
           </div>
           <div className="listing-body">
             <div className="apartment-card-heading"><h3>{apartment.name}</h3><Badge tone="brand">{apartment.mode === "PRIVATE" ? "Private" : "Shared"}</Badge></div>
+            {apartment.lodgeName && <p className="listing-meta apartment-listing-lodge">{apartment.lodgeName}{apartment.lodgeAddress ? ` · ${apartment.lodgeAddress}` : ""}</p>}
+            {(apartment.proximityKm != null || apartment.lodgeHasFreeShuttle || apartment.lodgeFamilyGroupFriendly) && <div className="lodge-comparison-meta apartment-lodge-features" aria-label="Lodge details">
+              {apartment.proximityKm != null && <span>{Number(apartment.proximityKm).toFixed(2)} km from Old Auditorium</span>}
+              {apartment.lodgeHasFreeShuttle && <span><BusFront size={15} aria-hidden="true" />Free Shuttle</span>}
+              {apartment.lodgeFamilyGroupFriendly && <span><UsersRound size={15} aria-hidden="true" />Families &amp; Groups</span>}
+            </div>}
             {sameNameCount(apartment) > 1 && <p className="apartment-listing-identity">Option {sameNamePosition(apartment)} of {sameNameCount(apartment)} · Compare amenities, dates and availability below.</p>}
             <div className="apartment-card-tags">
               {apartment.genderRestriction !== "ANY" && <Badge tone="navy">{apartment.genderRestriction === "MALE" ? "Male only" : "Female only"}</Badge>}
@@ -316,7 +329,7 @@ export function ApartmentBrowser({ apartments, lodgeName, lodgeSlug, privateLodg
           <div className="apartment-detail-photo"><ImageCarousel images={selected.images.length ? selected.images : selected.image ? [selected.image] : []} alt={selected.name} /></div>
           <div className="apartment-detail-copy">
             <header className="apartment-detail-intro">
-              <span className="eyebrow">{lodgeName}</span><h2>{selected.name}</h2>
+              <span className="eyebrow">{selected.lodgeName ?? lodgeName}</span><h2>{selected.name}</h2>
               {sameNameCount(selected) > 1 && <p className="apartment-listing-identity">Option {sameNamePosition(selected)} of {sameNameCount(selected)} in this lodge</p>}
               <div className="badge-row"><Badge tone="brand">{selected.mode === "PRIVATE" ? "Private" : "Shared"}</Badge>{selected.genderRestriction !== "ANY" && <Badge>{selected.genderRestriction === "MALE" ? "Male only" : "Female only"}</Badge>}<span className={`apartment-availability ${selected.availableStock > 0 ? "is-available" : "is-sold-out"}`}><span aria-hidden="true" />{availabilityLabel(selected.availableStock, selected.mode)}</span></div>
             </header>

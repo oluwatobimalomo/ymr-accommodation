@@ -15,7 +15,7 @@ export default async function LodgePage({ params, searchParams }: { params: Prom
   const [{ slug }, { q, sort }] = await Promise.all([params, searchParams]);
   const lodge = await getLodgeBySlug(slug);
   if (!lodge) notFound();
-  const allCategories = await listActiveCategoriesForLodge(lodge.id);
+  const allCategories = (await listActiveCategoriesForLodge(lodge.id)).filter((category) => category.availableStock > 0);
   const query = q?.trim().toLocaleLowerCase() ?? "";
   const categories = allCategories
     .filter((category) => !query || category.name.toLocaleLowerCase().includes(query))

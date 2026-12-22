@@ -5980,6 +5980,8 @@ html, body, button, input, select, textarea {
 /* Product clarity: comparisons, chart data and direct on-site actions. */
 .lodge-comparison-meta { display: flex; flex-wrap: wrap; gap: 7px 14px; margin-top: 12px; color: var(--muted, #69766f); font-size: 0.88rem; line-height: 1.4; }
 .lodge-comparison-meta span + span { padding-inline-start: 14px; border-inline-start: 1px solid var(--border, #dfe6e1); }
+.apartment-lodge-features span { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid #c9ded0; border-radius: 999px; background: #edf6ef; color: #234f3b; font-size: .75rem; font-weight: 700; }
+.apartment-lodge-features span + span { padding-inline-start: 9px; border-inline-start: 1px solid #c9ded0; }
 .guest-lodge-card .listing-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .period-change { display: block; margin-top: 5px; font-size: 0.78rem; font-weight: 600; }
 .period-change-up { color: #26714d; }
@@ -6012,6 +6014,7 @@ html, body, button, input, select, textarea {
 @media (max-width: 540px) {
   .lodge-comparison-meta { display: grid; gap: 5px; }
   .lodge-comparison-meta span + span { padding-inline-start: 0; border-inline-start: 0; }
+  .apartment-lodge-features span + span { padding-inline-start: 9px; border-inline-start: 1px solid #c9ded0; }
   .dashboard-action-note { align-items: flex-start; flex-direction: column; }
   .report-comparison-metrics { grid-template-columns: minmax(0, 1fr); }
   .report-comparison-metrics > div { padding: 0 0 10px; border-inline-start: 0; border-bottom: 1px solid #dfe8e1; }
