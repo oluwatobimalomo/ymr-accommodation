@@ -34,6 +34,7 @@ export default async function AdminBookingDetailPage({
   const isReadyForCheckIn = booking.paymentStatus === "PAID" && booking.allocationStatus === "FULLY_ALLOCATED";
   const canCheckIn = can(actor, isReadyForCheckIn ? "checkin.perform" : "checkin.override", lodgeScope);
   const canCheckOut = can(actor, "checkout.perform", lodgeScope);
+  const canReverseGuestOperations = can(actor, "checkin.override", lodgeScope);
   const canSeeKeys = can(actor, "keys.read", lodgeScope);
   const canIssueKeys = can(actor, "keys.issue", lodgeScope);
   const canReallocate = can(actor, "booking.reallocate", lodgeScope);
@@ -95,6 +96,7 @@ export default async function AdminBookingDetailPage({
         ) : booking.accommodationStatus === "CHECKED_IN" ? (
           <div className="booking-operation-action">{canCheckOut && <form method="post" action={`/api/admin/bookings/${booking.id}`}><input type="hidden" name="intent" value="check-out" /><button className="btn" type="submit">Check out booking</button></form>}<p className="listing-meta">Return or report every issued key before checkout.</p></div>
         ) : <p className="listing-meta">This booking is not currently eligible for check-in or check-out.</p>}
+        {(booking.accommodationStatus === "CHECKED_IN" || booking.accommodationStatus === "CHECKED_OUT") && canReverseGuestOperations && <details className="booking-cancel-disclosure"><summary>Reverse mistaken check-in / check-out</summary><p>Use only when the guest did not actually check in. This restores the booking to its allocated or unallocated state and keeps the correction in the audit history.</p><form method="post" action={`/api/admin/bookings/${booking.id}`} className="occupant-reallocation-form"><input type="hidden" name="intent" value="reverse-guest-operations"/><label className="field"><span>Reason</span><input name="reason" required minLength={5} maxLength={500} defaultValue="Mistaken check-in and check-out; guest did not check in."/></label><button className="btn secondary" type="submit">Reverse check-in and check-out</button></form></details>}
 
         {canSeeKeys && <div className="booking-key-area">
           <div className="booking-section-heading"><div><span className="eyebrow">Key handover</span><h3>Key custody</h3></div>{keyRecords.filter((record) => record.status === "ISSUED").length > 0 && <span className="status-pill">{keyRecords.filter((record) => record.status === "ISSUED").length} issued</span>}</div>

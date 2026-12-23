@@ -1,5 +1,5 @@
 import { handleAdminAction } from "@/lib/admin-action";
-import { cancelBooking, checkInBooking, checkOutBooking, issueOccupantKey, markBookingRefunded, recordBookingBalancePayment, releaseVerifiedPendingCheckout, updateKeyCustody } from "@/lib/booking/admin-queries";
+import { cancelBooking, checkInBooking, checkOutBooking, issueOccupantKey, markBookingRefunded, recordBookingBalancePayment, releaseVerifiedPendingCheckout, reverseGuestOperations, updateKeyCustody } from "@/lib/booking/admin-queries";
 import { allocatePaidUnallocatedOccupant, reallocateOccupant, reallocatePaidBooking } from "@/lib/booking/reallocation";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -22,6 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await recordBookingBalancePayment(actor, id, Math.round(amountNaira * 100), String(form.get("reference") ?? ""), String(form.get("note") ?? ""));
     }
     if (intent === "check-out") await checkOutBooking(actor, id);
+    if (intent === "reverse-guest-operations") await reverseGuestOperations(actor, id, String(form.get("reason") ?? ""));
     if (intent === "reallocate") await reallocateOccupant(actor, id, String(form.get("occupantId") ?? ""), String(form.get("targetBedspaceId") ?? ""), String(form.get("reason") ?? ""));
     if (intent === "allocate-unallocated") await allocatePaidUnallocatedOccupant(actor, id, String(form.get("occupantId") ?? ""), String(form.get("destinationId") ?? ""), String(form.get("destinationType") ?? "") as "BEDSPACE" | "UNIT", String(form.get("reason") ?? ""));
     if (intent === "reallocate-paid-booking") await reallocatePaidBooking(actor, id, String(form.get("targetCategoryId") ?? ""), String(form.get("reason") ?? ""));

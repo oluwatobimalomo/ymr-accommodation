@@ -172,6 +172,38 @@ export async function checkOutBooking(actor: Actor, bookingId: string) {
   });
 }
 
+export async function reverseGuestOperations(actor: Actor, bookingId: string, reason: string) {
+  const cleanReason = reason.trim();
+  if (cleanReason.length < 5 || cleanReason.length > 500) throw new Error("Enter a reason of 5 to 500 characters.");
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select({ booking: bookings, lodgeId: accommodationCategories.lodgeId }).from(bookings)
+      .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))
+      .where(eq(bookings.id, bookingId)).for("update").limit(1);
+    if (!row) throw new Error("That booking could not be found.");
+    authorize(actor, "checkin.override", { lodgeId: row.lodgeId });
+    if (row.booking.accommodationStatus !== "CHECKED_IN" && row.booking.accommodationStatus !== "CHECKED_OUT") {
+      throw new Error("This booking has no active check-in or check-out to reverse.");
+    }
+    const activeKeys = await tx.select({ id: keyCustody.id }).from(keyCustody)
+      .where(and(eq(keyCustody.bookingId, bookingId), eq(keyCustody.status, "ISSUED"))).limit(1);
+    if (activeKeys.length) throw new Error("Return or report issued keys before reversing guest operations.");
+    const previous = row.booking;
+    const nextStatus = previous.allocationStatus === "FULLY_ALLOCATED" ? "ALLOCATED" : "UNALLOCATED";
+    const [after] = await tx.update(bookings).set({ accommodationStatus: nextStatus, updatedAt: new Date() })
+      .where(eq(bookings.id, bookingId)).returning();
+    await recordAudit(tx, {
+      actor,
+      action: "booking.guest_operations_reversed",
+      entityType: "booking",
+      entityId: bookingId,
+      before: previous,
+      after,
+      reason: cleanReason,
+    });
+  });
+}
+
 export async function issueOccupantKey(actor: Actor, bookingId: string, occupantId: string, keyLabel: string) {
   const label = keyLabel.trim();
   if (!label || label.length > 64) throw new Error("Enter a key label no longer than 64 characters.");
