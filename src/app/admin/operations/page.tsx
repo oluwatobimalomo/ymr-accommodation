@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireActor } from "@/lib/auth/require";
 import { can } from "@/lib/authz/authorize";
 import { getOperationsOverview } from "@/lib/booking/operations";
+import { formatNaira } from "@/lib/format-currency";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Guest Operations" };
@@ -64,7 +65,8 @@ export default async function AdminOperationsPage({ searchParams }: { searchPara
         <div className="operations-guest-main"><span className="eyebrow">{guest.lodgeName} · {guest.categoryName}</span><h3>{guest.occupantName}</h3><p className="operations-guest-contact"><span className="operations-guest-phone">{guest.occupantPhone || "No phone"}</span>{guest.occupantEmail && <span className="operations-guest-email">{guest.occupantEmail}</span>}</p><small>Booking <Link href={`/admin/bookings/${guest.bookingId}`}>{guest.reference}</Link></small></div>
         <div className="operations-guest-location"><strong>{guest.roomName ? `${guest.roomName}${guest.bedspaceLetter ? ` · Bedspace ${guest.bedspaceLetter}` : ""}` : guest.unitName ?? "Not allocated"}</strong><span>{guest.checkInDate ? `Expected ${new Date(`${guest.checkInDate}T00:00:00`).toLocaleDateString("en-NG")}` : "Expected check-in not set"}</span>{guest.keyLabel && <span>Key {guest.keyLabel} issued</span>}</div>
         <div className="operations-guest-action"><span className={`status-pill status-${guest.accommodationStatus.toLowerCase()}`}>{STATUS_LABEL[guest.accommodationStatus] ?? guest.accommodationStatus}</span>
-          {guest.accommodationStatus === "ALLOCATED" && can(actor, "checkin.perform", { lodgeId: guest.lodgeId }) && <form method="post" action={`/api/admin/bookings/${guest.bookingId}?returnTo=${encodeURIComponent(returnTo)}`}><input type="hidden" name="intent" value="check-in"/><button className="btn" type="submit">Check in booking</button><small>Checks in everyone on this ticket.</small></form>}
+          {guest.balanceDueMinor > 0 && <div className="booking-balance-due"><strong>{formatNaira(guest.balanceDueMinor)} balance due</strong><span>Record the terminal payment before check-in.</span><Link className="btn secondary" href={`/admin/bookings/${guest.bookingId}#guest-operations`}>Record payment</Link></div>}
+          {guest.accommodationStatus === "ALLOCATED" && can(actor, "checkin.perform", { lodgeId: guest.lodgeId }) && guest.balanceDueMinor === 0 && <form method="post" action={`/api/admin/bookings/${guest.bookingId}?returnTo=${encodeURIComponent(returnTo)}`}><input type="hidden" name="intent" value="check-in"/><button className="btn" type="submit">Check in booking</button><small>Checks in everyone on this ticket.</small></form>}
           {guest.accommodationStatus === "CHECKED_IN" && can(actor, "checkout.perform", { lodgeId: guest.lodgeId }) && (guest.hasIssuedKeys ? <small>Return or report all issued keys before checkout.</small> : <form method="post" action={`/api/admin/bookings/${guest.bookingId}?returnTo=${encodeURIComponent(returnTo)}`}><input type="hidden" name="intent" value="check-out"/><button className="btn" type="submit">Check out booking</button><small>Checks out everyone on this ticket.</small></form>)}
           <Link className="btn secondary" href={`/admin/bookings/${guest.bookingId}`}>Open booking</Link></div>
       </article>)}</div> : <p className="empty-state">No paid occupants match these filters.</p>}

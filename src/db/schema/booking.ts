@@ -158,3 +158,15 @@ export const privateUnitAllocations = pgTable(
     index("private_unit_allocations_booking_idx").on(t.bookingId),
   ],
 );
+
+/** In-person collection of an approved accommodation upgrade balance. */
+export const bookingBalancePayments = pgTable("booking_balance_payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  bookingId: uuid("booking_id").notNull().references(() => bookings.id, { onDelete: "restrict" }),
+  amountMinor: integer("amount_minor").notNull(),
+  provider: text("provider").notNull().default("PAYSTACK_TERMINAL"),
+  reference: text("reference").notNull().unique(),
+  note: text("note").notNull().default(""),
+  recordedBy: uuid("recorded_by").references(() => users.id, { onDelete: "set null" }),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("booking_balance_payments_booking_idx").on(t.bookingId, t.recordedAt)]);

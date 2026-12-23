@@ -1,6 +1,6 @@
 import { and, count, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { accommodationCategories, accommodationUnits, bedspaces, bookingOccupants, bookings, keyCustody, lodges, rooms } from "@/db/schema";
+import { accommodationCategories, accommodationUnits, bedspaces, bookingBalancePayments, bookingOccupants, bookings, keyCustody, lodges, rooms } from "@/db/schema";
 import { authorizeAnyAssignedLodge, type Actor } from "@/lib/authz/authorize";
 
 const statuses = ["UNALLOCATED", "ALLOCATED", "CHECKED_IN", "CHECKED_OUT"] as const;
@@ -64,6 +64,7 @@ export async function getOperationsOverview(actor: Actor, filters: { q?: string;
     checkOutDate: accommodationCategories.checkOutDate,
     keyLabel: keyCustody.keyLabel,
     hasIssuedKeys: sql<boolean>`exists (select 1 from ${keyCustody} active_key inner join ${bookingOccupants} key_occupant on key_occupant.id = active_key.occupant_id where key_occupant.booking_id = ${bookings.id} and active_key.status = 'ISSUED')`,
+    balanceDueMinor: sql<number>`case when ${bookings.isComplimentary} then 0 else greatest(0, ${accommodationCategories.defaultPriceMinor} * (case when ${accommodationCategories.pricingModel} = 'PER_PERSON' then ${bookings.occupantCount} else 1 end) - ${bookings.amountMinor} - coalesce((select sum(${bookingBalancePayments.amountMinor}) from ${bookingBalancePayments} where ${bookingBalancePayments.bookingId} = ${bookings.id}), 0)) end::int`.mapWith(Number),
   }).from(bookingOccupants)
     .innerJoin(bookings, eq(bookings.id, bookingOccupants.bookingId))
     .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))

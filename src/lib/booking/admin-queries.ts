@@ -1,10 +1,11 @@
 import { and, count, desc, eq, gt, gte, ilike, inArray, isNull, lte, ne, or, sql, sum } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { accommodationCategories, bookingOccupants, bookingOrders, bookings, emailOutbox, inventoryHolds, keyCustody, lodges, paymentTransactions, privateUnitAllocations } from "@/db/schema";
+import { accommodationCategories, bookingBalancePayments, bookingOccupants, bookingOrders, bookings, emailOutbox, inventoryHolds, keyCustody, lodges, paymentTransactions, privateUnitAllocations } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { authorize, authorizeAnyAssignedLodge, type Actor } from "@/lib/authz/authorize";
 import { bookingCancellationEmailMessage } from "@/lib/email/booking-cancellation-message";
 import { processPendingEmails } from "@/lib/email/outbox";
+import { formatNaira } from "@/lib/format-currency";
 
 export interface BookingListFilters { status?: string; allocation?: string; lodgeId?: string; from?: string; to?: string; q?: string; page?: string; all?: boolean }
 
@@ -109,7 +110,7 @@ export async function getBookingDetail(actor: Actor, bookingId: string) {
 export async function checkInBooking(actor: Actor, bookingId: string, overrideReason = "") {
   const db = getDb();
   return db.transaction(async (tx) => {
-    const [row] = await tx.select({ booking: bookings, lodgeId: accommodationCategories.lodgeId }).from(bookings)
+    const [row] = await tx.select({ booking: bookings, category: accommodationCategories, lodgeId: accommodationCategories.lodgeId }).from(bookings)
       .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId))
       .where(eq(bookings.id, bookingId)).for("update").limit(1);
     if (!row) throw new Error("That booking could not be found.");
@@ -118,9 +119,39 @@ export async function checkInBooking(actor: Actor, bookingId: string, overrideRe
     authorize(actor, eligible ? "checkin.perform" : "checkin.override", { lodgeId });
     if (booking.accommodationStatus === "CHECKED_IN") return;
     if (booking.accommodationStatus === "CHECKED_OUT" || booking.accommodationStatus === "CANCELLED") throw new Error("This booking can no longer be checked in.");
+    const dueMinor = row.category.defaultPriceMinor * (row.category.pricingModel === "PER_PERSON" ? booking.occupantCount : 1);
+    if (!booking.isComplimentary && dueMinor > booking.amountMinor) {
+      const [paidBalance] = await tx.select({ amount: sql<number>`coalesce(sum(${bookingBalancePayments.amountMinor}), 0)::int` }).from(bookingBalancePayments).where(eq(bookingBalancePayments.bookingId, bookingId));
+      const outstanding = Math.max(0, dueMinor - booking.amountMinor - Number(paidBalance?.amount ?? 0));
+      if (outstanding > 0) throw new Error(`Record the Paystack terminal payment of ${formatNaira(outstanding)} before checking this guest in.`);
+    }
     if (!eligible && overrideReason.trim().length < 5) throw new Error("Enter a reason of at least 5 characters to override payment or allocation checks.");
     const [after] = await tx.update(bookings).set({ accommodationStatus: "CHECKED_IN", updatedAt: new Date() }).where(eq(bookings.id, bookingId)).returning();
     await recordAudit(tx, { actor, action: eligible ? "booking.checked_in" : "booking.checkin_overridden", entityType: "booking", entityId: bookingId, before: booking, after, reason: eligible ? undefined : overrideReason.trim() });
+  });
+}
+
+export async function recordBookingBalancePayment(actor: Actor, bookingId: string, amountMinor: number, reference: string, note = "") {
+  const cleanReference = reference.trim();
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new Error("Enter a valid terminal payment amount.");
+  if (cleanReference.length < 4 || cleanReference.length > 120) throw new Error("Enter the Paystack terminal transaction reference.");
+  if (note.trim().length > 500) throw new Error("Payment note must be 500 characters or fewer.");
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select({ booking: bookings, category: accommodationCategories }).from(bookings)
+      .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).where(eq(bookings.id, bookingId)).for("update").limit(1);
+    if (!row) throw new Error("That booking could not be found.");
+    authorize(actor, "checkin.perform", { lodgeId: row.category.lodgeId });
+    if (row.booking.paymentStatus !== "PAID" || row.booking.allocationStatus !== "FULLY_ALLOCATED" || ["CHECKED_IN", "CHECKED_OUT", "CANCELLED"].includes(row.booking.accommodationStatus)) throw new Error("A balance can only be recorded for a paid booking awaiting check-in.");
+    const dueMinor = row.category.defaultPriceMinor * (row.category.pricingModel === "PER_PERSON" ? row.booking.occupantCount : 1);
+    const [paidBalance] = await tx.select({ amount: sql<number>`coalesce(sum(${bookingBalancePayments.amountMinor}), 0)::int` }).from(bookingBalancePayments).where(eq(bookingBalancePayments.bookingId, bookingId));
+    const outstanding = Math.max(0, dueMinor - row.booking.amountMinor - Number(paidBalance?.amount ?? 0));
+    if (outstanding === 0) throw new Error("This booking has no outstanding apartment balance.");
+    if (amountMinor > outstanding) throw new Error(`The recorded amount cannot exceed the outstanding balance of ${formatNaira(outstanding)}.`);
+    const [payment] = await tx.insert(bookingBalancePayments).values({ bookingId, amountMinor, reference: cleanReference, note: note.trim(), recordedBy: actor.userId }).returning();
+    await recordAudit(tx, { actor, action: "booking.balance_payment_recorded", entityType: "booking", entityId: bookingId,
+      after: { amountMinor, reference: cleanReference, outstandingBeforeMinor: outstanding, outstandingAfterMinor: outstanding - amountMinor }, reason: note.trim() || undefined });
+    return payment;
   });
 }
 

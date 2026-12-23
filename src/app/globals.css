@@ -5982,6 +5982,9 @@ html, body, button, input, select, textarea {
 .lodge-comparison-meta span + span { padding-inline-start: 14px; border-inline-start: 1px solid var(--border, #dfe6e1); }
 .apartment-lodge-features span { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid #c9ded0; border-radius: 999px; background: #edf6ef; color: #234f3b; font-size: .75rem; font-weight: 700; }
 .apartment-lodge-features span + span { padding-inline-start: 9px; border-inline-start: 1px solid #c9ded0; }
+.booking-balance-due { display: grid; gap: 8px; margin: 14px 0; padding: 14px 16px; border: 1px solid #efc895; border-radius: 12px; background: #fff8ee; color: #6d3a12; }
+.booking-balance-due > span { color: #725b48; font-size: .88rem; line-height: 1.45; }
+.booking-balance-due .btn { width: fit-content; }
 .guest-lodge-card .listing-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .period-change { display: block; margin-top: 5px; font-size: 0.78rem; font-weight: 600; }
 .period-change-up { color: #26714d; }
