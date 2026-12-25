@@ -33,7 +33,8 @@ export async function reverseBookingCancellation(actor: Actor, bookingId: string
       const held = await tx.select({ id: inventoryHolds.id }).from(inventoryHolds).where(and(eq(inventoryHolds.unitId, unit.id), gt(inventoryHolds.expiresAt, new Date()))).limit(1);
       if (assigned.length || held.length) throw new Error("The original unit is no longer available.");
       unitId = unit.id;
-      await tx.insert(privateUnitAllocations).values({ bookingId, unitId });
+      await tx.update(privateUnitAllocations).set({ releasedAt: null, releaseReason: null })
+        .where(and(eq(privateUnitAllocations.bookingId, bookingId), eq(privateUnitAllocations.unitId, unitId)));
     } else {
       const candidates = await tx.select({ id: bedspaces.id, gender: rooms.genderRestriction }).from(bedspaces)
         .innerJoin(rooms, eq(rooms.id, bedspaces.roomId)).innerJoin(accommodationUnits, eq(accommodationUnits.id, rooms.unitId))
