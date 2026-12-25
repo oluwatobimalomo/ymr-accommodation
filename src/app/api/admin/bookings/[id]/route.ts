@@ -2,6 +2,8 @@ import { handleAdminAction } from "@/lib/admin-action";
 import { cancelBooking, checkInBooking, checkOutBooking, issueOccupantKey, markBookingRefunded, recordBookingBalancePayment, releaseVerifiedPendingCheckout, reverseGuestOperations, updateKeyCustody } from "@/lib/booking/admin-queries";
 import { allocatePaidUnallocatedOccupant, reallocateOccupant, reallocatePaidBooking } from "@/lib/booking/reallocation";
 
+import { reverseBookingCancellation } from "@/lib/booking/reverse-cancellation";
+
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const requestedReturnTo = new URL(request.url).searchParams.get("returnTo");
@@ -10,6 +12,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     : `/admin/bookings/${id}`;
   return handleAdminAction(request, returnTo, async (form, actor) => {
     const intent = String(form.get("intent") ?? "");
+    if (intent === "reverse-cancellation") await reverseBookingCancellation(actor, id, String(form.get("reason") ?? ""));
     if (intent === "cancel") {
       await cancelBooking(actor, id, String(form.get("reason") ?? ""));
     }
