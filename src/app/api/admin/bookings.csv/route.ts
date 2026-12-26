@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentActor } from "@/lib/auth/session";
 import { getBookingsDashboard } from "@/lib/booking/admin-queries";
 import { csvCell } from "@/lib/admin/reports";
+import { listLodges } from "@/lib/inventory/lodges";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,16 @@ export async function GET(request: Request) {
     const canSeeFinancials = actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read");
     const permittedKeys = canSeeFinancials ? keys : keys.filter((key) => key !== "amount" && key !== "payment");
     const lines = [[...permittedKeys.map((key) => columns[key][0])], ...data.rows.map((row) => permittedKeys.map((key) => columns[key][1](row as never)))].map((line) => line.map((value) => csvCell(value)).join(","));
-    return new NextResponse(`\uFEFF${lines.join("\r\n")}`, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": "attachment; filename=ymr-bookings.csv", "Cache-Control": "no-store" } });
+    const lodgeNames = [...new Set(data.rows.map((row) => row.lodgeName))].sort((a, b) => a.localeCompare(b));
+    if (!lodgeNames.length && params.get("lodgeId")) {
+      const lodge = (await listLodges(actor)).find((item) => item.id === params.get("lodgeId"));
+      if (lodge) lodgeNames.push(lodge.name);
+    }
+    const lodgeLabel = (lodgeNames.length ? lodgeNames.join(" - ") : "All lodges").slice(0, 120)
+      .replace(/[\\\\/:"<>|?*\u0000-\u001f]/g, "-").trim();
+    const filename = `${lodgeLabel} - Bookings.csv`;
+    const asciiFilename = filename.normalize("NFKD").replace(/[^\x20-\x7e]/g, "");
+    return new NextResponse(`\uFEFF${lines.join("\r\n")}`, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(filename)}`, "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to export bookings." }, { status: 403 });
   }
