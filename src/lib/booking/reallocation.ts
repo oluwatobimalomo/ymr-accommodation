@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db/client";
 import { accommodationCategories, accommodationUnits, bedspaces, bookingBalancePayments, bookingOrders, bookingOccupants, bookings, inventoryHolds, keyCustody, lodges, privateUnitAllocations, reallocationHistory, rooms } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
-import { authorize, type Actor } from "@/lib/authz/authorize";
+import { authorize, can, type Actor } from "@/lib/authz/authorize";
 import { enqueueBookingEmails } from "@/lib/payments/confirm-payment";
 import { processPendingEmails } from "@/lib/email/outbox";
 import { listActiveCategoriesForLodge } from "@/lib/booking/queries";
@@ -26,16 +26,21 @@ export async function getPaidAllocatedReallocationChoices(actor: Actor, bookingI
   authorize(actor, "booking.reallocate", { lodgeId: row.lodge.id });
   const [previousPayments] = await db.select({ amount: sql<number>`coalesce(sum(${bookingBalancePayments.amountMinor}), 0)::int` }).from(bookingBalancePayments).where(eq(bookingBalancePayments.bookingId, bookingId));
   const alreadyPaidMinor = row.booking.amountMinor + Number(previousPayments?.amount ?? 0);
-  const categories = await listActiveCategoriesForLodge(row.lodge.id);
-  return categories.filter((category) => category.id !== row.booking.categoryId)
+  const destinationLodges = await db.select({ id: lodges.id, name: lodges.name }).from(lodges)
+    .where(and(eq(lodges.eventId, row.lodge.eventId), eq(lodges.status, "ACTIVE"))).orderBy(lodges.name);
+  const permitted = destinationLodges.filter((lodge) => can(actor, "booking.reallocate", { lodgeId: lodge.id }));
+  const listings = await Promise.all(permitted.map(async (lodge) => ({
+    lodge, categories: await listActiveCategoriesForLodge(lodge.id, { sweepHolds: false }),
+  })));
+  return listings.flatMap(({ lodge, categories }) => categories.filter((category) => category.id !== row.booking.categoryId)
     .filter((category) => category.availableStock >= (category.mode === "PRIVATE" ? 1 : row.booking.occupantCount))
     .map((category) => {
       const replacementPrice = category.defaultPriceMinor * (category.pricingModel === "PER_PERSON" ? row.booking.occupantCount : 1);
-      return { categoryId: category.id, label: `${row.lodge.name} · ${category.name} · ${category.mode === "PRIVATE" ? `${category.availableStock} units` : `${category.availableStock} bedspaces`} available`, mode: category.mode, priceMinor: replacementPrice, available: category.availableStock, balanceDueMinor: Math.max(0, replacementPrice - alreadyPaidMinor) };
-    });
+      return { categoryId: category.id, label: `${lodge.name} · ${category.name} · ${category.mode === "PRIVATE" ? `${category.availableStock} units` : `${category.availableStock} bedspaces`} available`, mode: category.mode, priceMinor: replacementPrice, available: category.availableStock, balanceDueMinor: Math.max(0, replacementPrice - alreadyPaidMinor) };
+    }));
 }
 
-/** Move a paid booking to another active apartment in the same lodge and hold its upgrade balance for check-in. */
+/** Move a paid booking to an authorized apartment in the same event. */
 export async function reallocatePaidBooking(actor: Actor, bookingId: string, targetCategoryId: string, reason: string) {
   const cleanReason = reason.trim();
   if (cleanReason.length < 5 || cleanReason.length > 500) throw new Error("Enter a reallocation reason between 5 and 500 characters.");
@@ -50,8 +55,12 @@ export async function reallocatePaidBooking(actor: Actor, bookingId: string, tar
     if (row.booking.paymentStatus !== "PAID" || row.booking.isComplimentary || row.booking.allocationStatus !== "FULLY_ALLOCATED") throw new Error("Only paid, fully allocated bookings can be moved with this action.");
     if (["CHECKED_IN", "CHECKED_OUT", "CANCELLED"].includes(row.booking.accommodationStatus)) throw new Error("This booking can no longer be reallocated.");
     if (targetCategoryId === row.booking.categoryId) throw new Error("Choose a different apartment.");
-    const [targetCategory] = await tx.select().from(accommodationCategories).where(and(eq(accommodationCategories.id, targetCategoryId), eq(accommodationCategories.lodgeId, row.lodge.id), eq(accommodationCategories.status, "ACTIVE"))).for("update").limit(1);
-    if (!targetCategory) throw new Error("Choose an active apartment in the same lodge.");
+    const [destination] = await tx.select({ category: accommodationCategories, lodge: lodges }).from(accommodationCategories)
+      .innerJoin(lodges, eq(lodges.id, accommodationCategories.lodgeId))
+      .where(and(eq(accommodationCategories.id, targetCategoryId), eq(lodges.eventId, row.lodge.eventId), eq(lodges.status, "ACTIVE"), eq(accommodationCategories.status, "ACTIVE"))).for("update").limit(1);
+    if (!destination) throw new Error("Choose an active apartment for the same event.");
+    authorize(actor, "booking.reallocate", { lodgeId: destination.lodge.id });
+    const targetCategory = destination.category;
     const occupants = await tx.select().from(bookingOccupants).where(eq(bookingOccupants.bookingId, bookingId)).orderBy(bookingOccupants.createdAt);
     if (!occupants.length || occupants.some((occupant) => !occupant.bedspaceId && !occupant.roomId && !occupant.unitId)) throw new Error("All guests must already have an allocation before the booking can be moved.");
     const key = await tx.select({ id: keyCustody.id }).from(keyCustody).where(and(eq(keyCustody.bookingId, bookingId), eq(keyCustody.status, "ISSUED"))).limit(1);
@@ -96,7 +105,8 @@ export async function reallocatePaidBooking(actor: Actor, bookingId: string, tar
 
     const oldPrivate = await tx.update(privateUnitAllocations).set({ releasedAt: new Date(), releaseReason: cleanReason })
       .where(and(eq(privateUnitAllocations.bookingId, bookingId), isNull(privateUnitAllocations.releasedAt))).returning({ unitId: privateUnitAllocations.unitId });
-    if (privateUnitId) await tx.insert(privateUnitAllocations).values({ bookingId, unitId: privateUnitId });
+    if (privateUnitId) await tx.insert(privateUnitAllocations).values({ bookingId, unitId: privateUnitId })
+      .onConflictDoUpdate({ target: [privateUnitAllocations.bookingId, privateUnitAllocations.unitId], set: { releasedAt: null, releaseReason: null } });
     for (let index = 0; index < occupants.length; index += 1) {
       const occupant = occupants[index]!;
       await tx.update(bookingOccupants).set(targetCategory.mode === "PRIVATE"

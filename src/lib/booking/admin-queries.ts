@@ -7,7 +7,7 @@ import { bookingCancellationEmailMessage } from "@/lib/email/booking-cancellatio
 import { processPendingEmails } from "@/lib/email/outbox";
 import { formatNaira } from "@/lib/format-currency";
 
-export interface BookingListFilters { status?: string; allocation?: string; lodgeId?: string; from?: string; to?: string; q?: string; page?: string; all?: boolean }
+export interface BookingListFilters { status?: string; allocation?: string; lodgeId?: string; categoryId?: string; from?: string; to?: string; q?: string; page?: string; all?: boolean }
 
 export async function getBookingsDashboard(actor: Actor, filters: BookingListFilters = {}) {
   authorizeAnyAssignedLodge(actor, "booking.read");
@@ -17,6 +17,10 @@ export async function getBookingsDashboard(actor: Actor, filters: BookingListFil
   const globallyScoped = actor.globalPermissions.has("booking.read");
   const canSeeFinancials = actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read");
   const isSuperAdmin = actor.roleKeys.includes("super_admin");
+  if (actor.roleKeys.includes("accommodation_officer")) {
+    where.push(ne(bookings.accommodationStatus, "CANCELLED"), ne(bookings.paymentStatus, "CANCELLED"), ne(bookings.paymentStatus, "REFUNDED"));
+  }
+  if (filters.categoryId) where.push(eq(bookings.categoryId, filters.categoryId));
   if (!globallyScoped) {
     if (!permittedLodges.length || (filters.lodgeId && !permittedLodges.includes(filters.lodgeId))) {
       return { rows: [], totals: { count: 0, amountMinor: 0, paid: 0, pending: 0 }, transactionCount: 0, page: 1, limit: 100 };
@@ -29,7 +33,7 @@ export async function getBookingsDashboard(actor: Actor, filters: BookingListFil
   }
   if (filters.allocation === "UNALLOCATED") where.push(eq(bookings.allocationStatus, "NOT_ALLOCATED"));
   else if (filters.allocation === "ALLOCATED") where.push(eq(bookings.allocationStatus, "FULLY_ALLOCATED"));
-  if (filters.lodgeId && globallyScoped) where.push(eq(lodges.id, filters.lodgeId));
+  if (filters.lodgeId) where.push(eq(lodges.id, filters.lodgeId));
   if (filters.from && !Number.isNaN(Date.parse(filters.from))) where.push(gte(bookings.createdAt, new Date(`${filters.from}T00:00:00`)));
   if (filters.to && !Number.isNaN(Date.parse(filters.to))) where.push(lte(bookings.createdAt, new Date(`${filters.to}T23:59:59.999`)));
   const search = filters.q?.trim().slice(0, 100);
@@ -86,6 +90,7 @@ export async function getBookingDetail(actor: Actor, bookingId: string) {
   if (!bookingScope) return null;
   authorize(actor, "booking.read", { lodgeId: bookingScope.lodgeId });
   const booking = bookingScope.booking;
+  if (actor.roleKeys.includes("accommodation_officer") && (booking.accommodationStatus === "CANCELLED" || booking.paymentStatus === "CANCELLED" || booking.paymentStatus === "REFUNDED")) return null;
   const occupants = await db.select().from(bookingOccupants).where(eq(bookingOccupants.bookingId, bookingId));
   const [category] = await db
     .select()
@@ -104,7 +109,7 @@ export async function getBookingDetail(actor: Actor, bookingId: string) {
   const visibleCheckoutItems = actor.globalPermissions.has("booking.read")
     ? checkoutItems
     : checkoutItems.filter((item) => actor.lodgeIds.has(item.lodgeId));
-  return { booking, occupants, category, checkoutOrder, checkoutItems: visibleCheckoutItems, keyRecords };
+  return { booking, occupants, category, checkoutOrder, checkoutItems: actor.roleKeys.includes("accommodation_officer") ? visibleCheckoutItems.filter((item) => item.accommodationStatus !== "CANCELLED" && item.paymentStatus !== "CANCELLED" && item.paymentStatus !== "REFUNDED") : visibleCheckoutItems, keyRecords };
 }
 
 export async function checkInBooking(actor: Actor, bookingId: string, overrideReason = "") {

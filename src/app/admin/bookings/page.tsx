@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { asc, eq, inArray } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { accommodationCategories, lodges as lodgeTable } from "@/db/schema";
 import { AutoSubmitDate, AutoSubmitSelect } from "@/components/AutoSubmitSelect";
 import { ErrorBanner } from "@/components/AdminChrome";
 import { can } from "@/lib/authz/authorize";
@@ -30,10 +33,15 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   const [data, lodges] = await Promise.all([getBookingsDashboard(actor, params), listLodges(actor)]);
   const canSeeFinancials = actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read");
   const isSuperAdmin = actor.roleKeys.includes("super_admin");
+  const isCoordinator = actor.roleKeys.includes("accommodation_officer");
+  const apartments = isCoordinator && actor.lodgeIds.size ? await getDb().select({
+    id: accommodationCategories.id, name: accommodationCategories.name, lodge: lodgeTable.name,
+  }).from(accommodationCategories).innerJoin(lodgeTable, eq(lodgeTable.id, accommodationCategories.lodgeId))
+    .where(inArray(accommodationCategories.lodgeId, [...actor.lodgeIds])).orderBy(asc(lodgeTable.name), asc(accommodationCategories.name)) : [];
   const { rows, totals, transactionCount, page, limit } = data;
   const operationTimestamps = await getBookingOperationTimestamps(rows.map((booking) => booking.id));
   const query = new URLSearchParams();
-  for (const key of ["status", "allocation", "lodgeId", "from", "to", "q"]) if (params[key]) query.set(key, params[key]!);
+  for (const key of ["status", "allocation", "lodgeId", "categoryId", "from", "to", "q"]) if (params[key]) query.set(key, params[key]!);
   const previousQuery = new URLSearchParams(query);
   previousQuery.set("page", String(page - 1));
   const nextQuery = new URLSearchParams(query);
@@ -45,7 +53,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   const returnTo = `/admin/bookings${returnQuery.size ? `?${returnQuery.toString()}` : ""}`;
 
   return (
-      <div className="stack">
+      <div className={`stack${isCoordinator ? " coordinator-bookings" : ""}`}>
       <div className="admin-page-heading"><div><span className="eyebrow">Reservations &amp; payments</span><h1>Bookings</h1><p>Monitor booking outcomes, payment activity, and accommodation allocation.</p></div></div>
       <ErrorBanner error={params.error} />
       {canSeeFinancials && <section className="metric-grid booking-metrics" aria-label="Booking metrics">
@@ -58,14 +66,15 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
         <div className="admin-filter-heading"><div><span className="eyebrow">Refine results</span><strong>Booking filters</strong></div><span>Results update when a filter changes</span></div>
         {canSeeFinancials && <label className="directory-sort"><span>Payment status</span><AutoSubmitSelect name="status" defaultValue={params.status ?? ""} options={[{ value: "", label: "All statuses" }, { value: "PAID", label: "Successful · Paid" }, ...(isSuperAdmin ? [{ value: "COMPLIMENTARY", label: "Complimentary" }] : []), { value: "PENDING", label: "Pending" }, { value: "FAILED", label: "Failed" }, { value: "CANCELLED", label: "Cancelled · Abandoned" }, { value: "REFUNDED", label: "Refunded" }]} /></label>}
         <label className="directory-sort"><span>Allocation status</span><AutoSubmitSelect name="allocation" defaultValue={params.allocation ?? ""} options={[{ value: "", label: "All allocations" }, { value: "UNALLOCATED", label: "Unallocated" }, { value: "ALLOCATED", label: "Fully allocated" }]} /></label>
-        <label className="directory-sort"><span>Lodge</span><AutoSubmitSelect name="lodgeId" defaultValue={params.lodgeId ?? ""} options={[{ value: "", label: "All lodges" }, ...lodges.map((lodge) => ({ value: lodge.id, label: lodge.name }))]} /></label>
+        {isCoordinator ? <label className="directory-sort"><span>Apartment</span><AutoSubmitSelect name="categoryId" defaultValue={params.categoryId ?? ""} options={[{ value: "", label: "All apartments" }, ...apartments.map((apartment) => ({ value: apartment.id, label: actor.lodgeIds.size > 1 ? `${apartment.name} · ${apartment.lodge}` : apartment.name }))]} /></label> :
+          <label className="directory-sort"><span>Lodge</span><AutoSubmitSelect name="lodgeId" defaultValue={params.lodgeId ?? ""} options={[{ value: "", label: "All lodges" }, ...lodges.map((lodge) => ({ value: lodge.id, label: lodge.name }))]} /></label>}
         <label className="support-date-filter"><span>From</span><AutoSubmitDate name="from" defaultValue={params.from} /></label>
         <label className="support-date-filter"><span>To</span><AutoSubmitDate name="to" defaultValue={params.to} /></label>
         <label className="directory-sort booking-search-field"><span>Ticket ID or name</span><input type="search" name="q" defaultValue={params.q ?? ""} maxLength={100} placeholder="Search bookings" /></label>
         <button className="btn secondary" type="submit">Search</button>
       </form>
       <details className="booking-export-options"><summary>Export bookings</summary><form action="/api/admin/bookings.csv" method="get" className="booking-export-form">
-        {(["status", "allocation", "lodgeId", "from", "to", "q"] as const).map((key) => params[key] ? <input key={key} type="hidden" name={key} value={params[key]} /> : null)}
+        {(["status", "allocation", "lodgeId", "categoryId", "from", "to", "q"] as const).map((key) => params[key] ? <input key={key} type="hidden" name={key} value={params[key]} /> : null)}
         <fieldset><legend>Select columns to include</legend>{[["reference","Reference"],["createdAt","Order date"],["name","Customer name"],["phone","Phone number"],["email","Email address"],["lodge","Lodge"],["apartment","Apartment"],...(canSeeFinancials ? [["amount","Amount paid"],["payment","Order status"]] : []),["stay","Accommodation status"]].map(([value,label]) => <label key={value}><input type="checkbox" name="column" value={value} defaultChecked />{label}</label>)}</fieldset>
         <button className="btn secondary" type="submit">Download CSV</button>
       </form></details>

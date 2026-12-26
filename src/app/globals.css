@@ -7819,3 +7819,27 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-st
   .lodge-bulk-hold-release { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
   .lodge-bulk-hold-release .btn { width: 100%; white-space: normal; }
 }
+
+/* Booking cards for coordinators working on phones and tablets. */
+@media (max-width: 850px) {
+  .coordinator-bookings { min-width: 0; gap: 12px; }
+  .coordinator-bookings .booking-filters { width: 100%; max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
+  .coordinator-bookings .booking-filters > * { min-width: 0; max-width: none; }
+  .coordinator-bookings .booking-filters .admin-filter-heading { grid-column: 1 / -1; }
+  .coordinator-bookings .booking-search-field { grid-column: 1 / -1; }
+  .coordinator-bookings .booking-filters > button { grid-column: 1 / -1; }
+  .coordinator-bookings .data-table-card { min-width: 0; padding: 12px; }
+  .coordinator-bookings .data-table-wrap { overflow: visible; }
+  .coordinator-bookings .data-table, .coordinator-bookings .data-table tbody { display: block; width: 100%; min-width: 0; }
+  .coordinator-bookings .data-table thead { display: none; }
+  .coordinator-bookings .data-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; margin: 10px 0; border: 1px solid #d7e2da; border-radius: 12px; background: white; }
+  .coordinator-bookings .data-table tbody td { display: grid; min-width: 0; width: auto; padding: 0; border: 0; gap: 4px; white-space: normal; overflow-wrap: anywhere; }
+  .coordinator-bookings .data-table tbody td::before { content: attr(data-label); font-size: .75rem; color: #52635a; font-weight: 650; }
+  .coordinator-bookings .data-table tbody td:first-child, .coordinator-bookings .data-table tbody td:nth-child(3) { grid-column: 1 / -1; }
+  .coordinator-bookings .booking-quick-operation, .coordinator-bookings .booking-quick-operation .btn { width: 100%; }
+  .coordinator-bookings .booking-quick-operation .btn { min-height: 44px; }
+  .coordinator-bookings .table-pagination { flex-wrap: wrap; gap: 8px; }
+}
+@media (max-width: 420px) {
+  .coordinator-bookings .booking-filters { grid-template-columns: minmax(0, 1fr); }
+}
