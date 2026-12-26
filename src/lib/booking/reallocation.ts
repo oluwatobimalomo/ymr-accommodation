@@ -105,6 +105,8 @@ export async function reallocatePaidBooking(actor: Actor, bookingId: string, tar
 
     const oldPrivate = await tx.update(privateUnitAllocations).set({ releasedAt: new Date(), releaseReason: cleanReason })
       .where(and(eq(privateUnitAllocations.bookingId, bookingId), isNull(privateUnitAllocations.releasedAt))).returning({ unitId: privateUnitAllocations.unitId });
+    // The allocation trigger validates the booking's current category.
+    await tx.update(bookings).set({ categoryId: targetCategory.id, updatedAt: new Date() }).where(eq(bookings.id, bookingId));
     if (privateUnitId) await tx.insert(privateUnitAllocations).values({ bookingId, unitId: privateUnitId })
       .onConflictDoUpdate({ target: [privateUnitAllocations.bookingId, privateUnitAllocations.unitId], set: { releasedAt: null, releaseReason: null } });
     for (let index = 0; index < occupants.length; index += 1) {
@@ -113,7 +115,6 @@ export async function reallocatePaidBooking(actor: Actor, bookingId: string, tar
         ? { bedspaceId: null, roomId: null, unitId: privateUnitId }
         : { bedspaceId: destinationIds[index]!, roomId: null, unitId: null }).where(eq(bookingOccupants.id, occupant.id));
     }
-    await tx.update(bookings).set({ categoryId: targetCategory.id, updatedAt: new Date() }).where(eq(bookings.id, bookingId));
     await recordAudit(tx, { actor, action: "booking.reallocated_to_apartment", entityType: "booking", entityId: bookingId,
       before: { categoryId: row.booking.categoryId, categoryName: row.category.name, amountPaidMinor: row.booking.amountMinor },
       after: { categoryId: targetCategory.id, categoryName: targetCategory.name, replacementPriceMinor: replacementPrice, balanceDueMinor, targetUnitId: privateUnitId, targetBedspaceIds: destinationIds, releasedPrivateUnits: oldPrivate.map((item) => item.unitId) },
