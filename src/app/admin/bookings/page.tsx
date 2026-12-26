@@ -75,7 +75,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
       </form>
       <details className="booking-export-options"><summary>Export bookings</summary><form action="/api/admin/bookings.csv" method="get" className="booking-export-form">
         {(["status", "allocation", "lodgeId", "categoryId", "from", "to", "q"] as const).map((key) => params[key] ? <input key={key} type="hidden" name={key} value={params[key]} /> : null)}
-        <fieldset><legend>Select columns to include</legend>{[["reference","Reference"],["createdAt","Order date"],["name","Customer name"],["phone","Phone number"],["email","Email address"],["lodge","Lodge"],["apartment","Apartment"],...(canSeeFinancials ? [["amount","Amount paid"],["payment","Order status"]] : []),["stay","Accommodation status"]].map(([value,label]) => <label key={value}><input type="checkbox" name="column" value={value} defaultChecked />{label}</label>)}</fieldset>
+        <fieldset><legend>Select columns to include</legend>{[["reference","Reference"],["createdAt","Order date"],["name","Customer name"],["phone","Phone number"],["email","Email address"],["lodge","Lodge"],["apartment","Apartment"],["bedspace","Bedspace"],...(canSeeFinancials ? [["amount","Amount paid"],["payment","Order status"]] : []),["stay","Accommodation status"]].map(([value,label]) => <label key={value}><input type="checkbox" name="column" value={value} defaultChecked />{label}</label>)}</fieldset>
         <button className="btn secondary" type="submit">Download CSV</button>
       </form></details>
       {rows.length === 0 ? <div className="empty-state card"><h2>No matching bookings</h2><p>Try widening the date range or clearing one of the filters.</p></div> : (

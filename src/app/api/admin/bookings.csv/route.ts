@@ -3,6 +3,9 @@ import { getCurrentActor } from "@/lib/auth/session";
 import { getBookingsDashboard } from "@/lib/booking/admin-queries";
 import { csvCell } from "@/lib/admin/reports";
 import { listLodges } from "@/lib/inventory/lodges";
+import { eq, inArray } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { bedspaces, bookingOccupants, rooms } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +17,7 @@ const columns = {
   email: ["Email address", (r: Record<string, any>) => r.bookerEmail],
   lodge: ["Lodge", (r: Record<string, any>) => r.lodgeName],
   apartment: ["Apartment", (r: Record<string, any>) => r.categoryName],
+  bedspace: ["Bedspace", (r: Record<string, any>) => r.bedspaceLabel ?? ""],
   amount: ["Booking amount", (r: Record<string, any>) => r.amountMinor / 100],
   payment: ["Payment status", (r: Record<string, any>) => r.paymentStatus],
   stay: ["Accommodation status", (r: Record<string, any>) => r.accommodationStatus],
@@ -29,7 +33,31 @@ export async function GET(request: Request) {
     const data = await getBookingsDashboard(actor, { status: params.get("status") ?? undefined, allocation: params.get("allocation") ?? undefined, categoryId: params.get("categoryId") ?? undefined, lodgeId: params.get("lodgeId") ?? undefined, from: params.get("from") ?? undefined, to: params.get("to") ?? undefined, q: params.get("q") ?? undefined, all: true });
     const canSeeFinancials = actor.globalPermissions.has("payment.read") || actor.scopedPermissions.has("payment.read");
     const permittedKeys = canSeeFinancials ? keys : keys.filter((key) => key !== "amount" && key !== "payment");
-    const lines = [[...permittedKeys.map((key) => columns[key][0])], ...data.rows.map((row) => permittedKeys.map((key) => columns[key][1](row as never)))].map((line) => line.map((value) => csvCell(value)).join(","));
+    const labels = new Map<string, string[]>();
+    if (permittedKeys.includes("bedspace")) {
+      const db = getDb();
+      const ids = data.rows.map((row) => row.id);
+      for (let i = 0; i < ids.length; i += 1000) {
+        const assignments = await db.select({
+          bookingId: bookingOccupants.bookingId,
+          floor: rooms.floorName,
+          room: rooms.name,
+          bed: bedspaces.letter,
+        }).from(bookingOccupants)
+          .innerJoin(bedspaces, eq(bedspaces.id, bookingOccupants.bedspaceId))
+          .innerJoin(rooms, eq(rooms.id, bedspaces.roomId))
+          .where(inArray(bookingOccupants.bookingId, ids.slice(i, i + 1000)))
+          .orderBy(rooms.floorName, rooms.name, bedspaces.letter);
+        for (const assignment of assignments) {
+          const label = [assignment.floor, assignment.room, `BDS ${assignment.bed}`].filter(Boolean).join(" · ");
+          labels.set(assignment.bookingId, [...(labels.get(assignment.bookingId) ?? []), label]);
+        }
+      }
+    }
+    const lines = [[...permittedKeys.map((key) => columns[key][0])], ...data.rows.map((row) => {
+      const exportRow = { ...row, bedspaceLabel: labels.get(row.id)?.join("; ") ?? "" };
+      return permittedKeys.map((key) => columns[key][1](exportRow as never));
+    })].map((line) => line.map((value) => csvCell(value)).join(","));
     const lodgeNames = [...new Set(data.rows.map((row) => row.lodgeName))].sort((a, b) => a.localeCompare(b));
     if (!lodgeNames.length && params.get("lodgeId")) {
       const lodge = (await listLodges(actor)).find((item) => item.id === params.get("lodgeId"));
