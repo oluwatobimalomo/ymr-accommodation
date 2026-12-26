@@ -160,6 +160,31 @@ export async function recordBookingBalancePayment(actor: Actor, bookingId: strin
   });
 }
 
+export async function confirmBookingBalanceTransfer(actor: Actor, bookingId: string) {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select({ booking: bookings, category: accommodationCategories }).from(bookings)
+      .innerJoin(accommodationCategories, eq(accommodationCategories.id, bookings.categoryId)).where(eq(bookings.id, bookingId)).for("update").limit(1);
+    if (!row) throw new Error("That booking could not be found.");
+    authorize(actor, "checkin.perform", { lodgeId: row.category.lodgeId });
+    if (row.booking.paymentStatus !== "PAID" || row.booking.allocationStatus !== "FULLY_ALLOCATED" || row.booking.accommodationStatus !== "ALLOCATED") {
+      throw new Error("A bank transfer can only be confirmed for a paid, allocated booking awaiting check-in.");
+    }
+    const dueMinor = row.category.defaultPriceMinor * (row.category.pricingModel === "PER_PERSON" ? row.booking.occupantCount : 1);
+    const [paidBalance] = await tx.select({ amount: sql<number>`coalesce(sum(${bookingBalancePayments.amountMinor}), 0)::int` }).from(bookingBalancePayments).where(eq(bookingBalancePayments.bookingId, bookingId));
+    const outstanding = Math.max(0, dueMinor - row.booking.amountMinor - Number(paidBalance?.amount ?? 0));
+    if (outstanding === 0) throw new Error("This booking has no outstanding apartment balance.");
+    const reference = `BANK-TRANSFER-${row.booking.reference}-${Date.now()}`;
+    const note = "Bank transfer confirmed by lodge coordinator.";
+    const [payment] = await tx.insert(bookingBalancePayments).values({
+      bookingId, amountMinor: outstanding, provider: "BANK_TRANSFER", reference, note, recordedBy: actor.userId,
+    }).returning();
+    await recordAudit(tx, { actor, action: "booking.balance_payment_recorded", entityType: "booking", entityId: bookingId,
+      after: { amountMinor: outstanding, provider: "BANK_TRANSFER", reference, outstandingBeforeMinor: outstanding, outstandingAfterMinor: 0 }, reason: note });
+    return payment;
+  });
+}
+
 export async function checkOutBooking(actor: Actor, bookingId: string) {
   const db = getDb();
   return db.transaction(async (tx) => {

@@ -1,5 +1,5 @@
 import { handleAdminAction } from "@/lib/admin-action";
-import { cancelBooking, checkInBooking, checkOutBooking, issueOccupantKey, markBookingRefunded, recordBookingBalancePayment, releaseVerifiedPendingCheckout, reverseGuestOperations, updateKeyCustody } from "@/lib/booking/admin-queries";
+import { cancelBooking, checkInBooking, checkOutBooking, confirmBookingBalanceTransfer, issueOccupantKey, markBookingRefunded, recordBookingBalancePayment, releaseVerifiedPendingCheckout, reverseGuestOperations, updateKeyCustody } from "@/lib/booking/admin-queries";
 import { allocatePaidUnallocatedOccupant, reallocateOccupant, reallocatePaidBooking } from "@/lib/booking/reallocation";
 
 import { reverseBookingCancellation } from "@/lib/booking/reverse-cancellation";
@@ -24,6 +24,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!Number.isFinite(amountNaira) || amountNaira <= 0 || Math.round(amountNaira * 100) !== amountNaira * 100) throw new Error("Enter a valid amount in naira, up to two decimal places.");
       await recordBookingBalancePayment(actor, id, Math.round(amountNaira * 100), String(form.get("reference") ?? ""), String(form.get("note") ?? ""));
     }
+    if (intent === "confirm-balance-transfer") await confirmBookingBalanceTransfer(actor, id);
     if (intent === "check-out") await checkOutBooking(actor, id);
     if (intent === "reverse-guest-operations") await reverseGuestOperations(actor, id, String(form.get("reason") ?? ""));
     if (intent === "reallocate") await reallocateOccupant(actor, id, String(form.get("occupantId") ?? ""), String(form.get("targetBedspaceId") ?? ""), String(form.get("reason") ?? ""));
