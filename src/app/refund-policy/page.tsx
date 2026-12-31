@@ -33,7 +33,13 @@ export default function RefundPolicyPage() {
         </section>
 
         <section className="legal-section card">
-          <span className="legal-number">02</span><div><h2>Processing time and bank delays</h2>
+          <span className="legal-number">02</span><div><h2>Shared accommodation</h2>
+            <p>No refund is available for shared spaces, including shared rooms and dormitories.</p>
+          </div>
+        </section>
+
+        <section className="legal-section card">
+          <span className="legal-number">03</span><div><h2>Processing time and bank delays</h2>
             <p>Approved refunds are initiated by the YMR Accommodation Team immediately. They typically reach the recipient within 2–3 hours. The issuing bank (the bank from which the payment was made) may affect when the money appears in the account. If the refund has not appeared after a reasonable time, contact your bank. You may also contact us to confirm that the refund has been sent.</p>
           </div>
         </section>
